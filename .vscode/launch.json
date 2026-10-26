@@ -2,7 +2,7 @@
     "configurations": [
         {
             "type": "java",
-            "name": "Spring Boot-App<gym-crm-system>",
+            "name": "App<gym-crm-system>",
             "request": "launch",
             "cwd": "${workspaceFolder}",
             "mainClass": "kz.olzhas.App",

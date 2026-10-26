@@ -49,6 +49,7 @@ public class AppConfig {
     }
 
     @Bean
+    @DependsOn("databaseInitializer")
     public LocalContainerEntityManagerFactoryBean entityManagerFactory(
             DataSource dataSource,
             @Value("${hibernate.default_schema}") String defaultSchema,
@@ -75,11 +76,11 @@ public class AppConfig {
         return new JpaTransactionManager(entityManagerFactory);
     }
 
+    // Runs before Hibernate starts: hbm2ddl cannot create the gym_crm schema itself.
     @Bean
-    @DependsOn("entityManagerFactory")
-    public DataSourceInitializer trainingTypeInitializer(DataSource dataSource) {
-        ResourceDatabasePopulator populator =
-                new ResourceDatabasePopulator(new ClassPathResource("training-types.sql"));
+    public DataSourceInitializer databaseInitializer(DataSource dataSource) {
+        ResourceDatabasePopulator populator = new ResourceDatabasePopulator(
+                new ClassPathResource("schem.sql"), new ClassPathResource("training-types.sql"));
         DataSourceInitializer initializer = new DataSourceInitializer();
         initializer.setDataSource(dataSource);
         initializer.setDatabasePopulator(populator);
