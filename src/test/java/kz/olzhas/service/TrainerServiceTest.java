@@ -1,9 +1,11 @@
 package kz.olzhas.service;
 
+import kz.olzhas.TestData;
 import kz.olzhas.TestTypes;
+import kz.olzhas.dao.TraineeDao;
 import kz.olzhas.dao.TrainerDao;
-import kz.olzhas.dao.TrainingTypeDao;
-import kz.olzhas.exceptions.AuthenticationException;
+import kz.olzhas.exceptions.ConflictException;
+import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.exceptions.ValidationException;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.util.UserRegistry;
@@ -16,128 +18,116 @@ import org.mockito.junit.MockitoJUnitRunner;
 
 import java.util.Optional;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.StrictStubs.class)
 public class TrainerServiceTest {
     private static final String USERNAME = "Jane.Doe";
-    private static final String PASSWORD = "secret12345";
 
     @Mock private TrainerDao trainerDao;
-    @Mock private TrainingTypeDao trainingTypeDao;
-    @Mock private AuthenticationService authenticationService;
+    @Mock private TraineeDao traineeDao;
+    @Mock private TrainingTypeService trainingTypeService;
+    @Mock private UserService userService;
     @Mock private UserRegistry userRegistry;
     private TrainerService service;
     private Trainer trainer;
 
     @Before
     public void setUp() {
-        service = new TrainerService(trainerDao, trainingTypeDao, authenticationService, userRegistry);
-        trainer = new Trainer(1L, "Jane", "Doe", USERNAME, PASSWORD, true, TestTypes.YOGA);
+        service = new TrainerService(trainerDao, traineeDao, trainingTypeService, userService,
+                userRegistry);
+        trainer = TestData.trainer("Jane", "Doe", TestTypes.YOGA);
     }
 
     @Test
-    public void createGeneratesCredentialsAndSaves() {
-        when(trainingTypeDao.findByName("YOGA")).thenReturn(Optional.of(TestTypes.YOGA));
+    public void createGeneratesCredentialsWithTheChosenSpecialization() {
+        when(trainingTypeService.getById(1L)).thenReturn(TestTypes.YOGA);
         when(userRegistry.generateUsername("Jane", "Doe")).thenReturn(USERNAME);
-        when(userRegistry.generatePassword()).thenReturn(PASSWORD);
+        when(userRegistry.generatePassword()).thenReturn(TestData.PASSWORD);
         when(trainerDao.create(any(Trainer.class))).thenAnswer(call -> call.getArgument(0));
 
-        Trainer created = service.create(" Jane ", "Doe", "YOGA");
+        Trainer created = service.create("Jane", "Doe", 1L);
 
-        assertEquals("Jane", created.getFirstName());
         assertEquals(USERNAME, created.getUsername());
-        assertEquals(PASSWORD, created.getPassword());
+        assertEquals(TestTypes.YOGA, created.getSpecialization());
         assertTrue(created.isActive());
-        assertSame(TestTypes.YOGA, created.getSpecialization());
-        verify(trainerDao).create(created);
     }
 
     @Test
     public void createRejectsMissingFields() {
-        assertThrows(ValidationException.class, () -> service.create(null, "Doe", "YOGA"));
-        assertThrows(ValidationException.class, () -> service.create("Jane", "", "YOGA"));
-        assertThrows(ValidationException.class, () -> service.create("Jane", "Doe", " "));
-        verifyNoInteractions(trainerDao, trainingTypeDao, userRegistry);
-    }
-
-    @Test
-    public void createRejectsUnknownSpecialization() {
-        when(trainingTypeDao.findByName("JUDO")).thenReturn(Optional.empty());
-
-        assertThrows(ValidationException.class, () -> service.create("Jane", "Doe", "JUDO"));
+        assertThrows(ValidationException.class, () -> service.create("", "Doe", 1L));
+        assertThrows(ValidationException.class, () -> service.create("Jane", "Doe", null));
         verifyNoInteractions(trainerDao, userRegistry);
     }
 
     @Test
-    public void matchCredentialsDelegatesToAuthentication() {
-        when(authenticationService.matchTrainer(USERNAME, "wrong")).thenReturn(false);
+    public void createFailsForUnknownSpecialization() {
+        when(trainingTypeService.getById(99L))
+                .thenThrow(new ResourceNotFoundException("Training type 99 does not exist."));
 
-        assertFalse(service.matchCredentials(USERNAME, "wrong"));
-    }
-
-    @Test
-    public void findByUsernameReturnsTheAuthenticatedProfile() {
-        authenticated();
-
-        assertSame(trainer, service.findByUsername(USERNAME, PASSWORD));
-    }
-
-    @Test
-    public void operationsFailWhenAuthenticationFails() {
-        when(authenticationService.authenticateTrainer(USERNAME, "wrong"))
-                .thenThrow(new AuthenticationException("Invalid username or password."));
-
-        assertThrows(AuthenticationException.class,
-                () -> service.toggleActive(USERNAME, "wrong"));
+        assertThrows(ResourceNotFoundException.class, () -> service.create("Jane", "Doe", 99L));
         verifyNoInteractions(trainerDao);
     }
 
     @Test
-    public void changePasswordUpdatesThePassword() {
-        authenticated();
+    public void createRejectsAPersonAlreadyRegisteredAsTrainee() {
+        when(trainingTypeService.getById(1L)).thenReturn(TestTypes.YOGA);
+        when(traineeDao.existsByFullName("Jane", "Doe")).thenReturn(true);
 
-        service.changePassword(USERNAME, PASSWORD, "newPass123");
-
-        assertEquals("newPass123", trainer.getPassword());
-        verify(trainerDao).update(trainer);
+        assertThrows(ConflictException.class, () -> service.create("Jane", "Doe", 1L));
+        verifyNoInteractions(trainerDao, userRegistry);
     }
 
     @Test
-    public void updateChangesTheProfile() {
-        authenticated();
-        when(trainingTypeDao.findByName("AEROBICA")).thenReturn(Optional.of(TestTypes.AEROBICA));
+    public void getByUsernameReturnsTheTrainer() {
+        found();
+
+        assertSame(trainer, service.getByUsername(USERNAME));
+    }
+
+    @Test
+    public void getByUsernameFailsForUnknownTrainer() {
+        when(trainerDao.findByUsername("Nobody")).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.getByUsername("Nobody"));
+    }
+
+    @Test
+    public void updateChangesNamesAndStatusButNotSpecialization() {
+        found();
         when(trainerDao.update(trainer)).thenReturn(trainer);
 
-        Trainer updated = service.update(USERNAME, PASSWORD, "Janet", "Dow", "AEROBICA");
+        Trainer updated = service.update(USERNAME, "Janet", "Doe", false);
 
         assertEquals("Janet", updated.getFirstName());
-        assertEquals("Dow", updated.getLastName());
-        assertSame(TestTypes.AEROBICA, updated.getSpecialization());
-        assertEquals(USERNAME, updated.getUsername());
+        assertFalse(updated.isActive());
+        assertEquals(TestTypes.YOGA, updated.getSpecialization());
     }
 
     @Test
     public void updateRejectsMissingNames() {
-        authenticated();
-
-        assertThrows(ValidationException.class,
-                () -> service.update(USERNAME, PASSWORD, "Jane", null, "YOGA"));
+        assertThrows(ValidationException.class, () -> service.update(USERNAME, "Jane", null, true));
         verifyNoInteractions(trainerDao);
     }
 
     @Test
-    public void toggleActiveIsNotIdempotent() {
-        authenticated();
+    public void changeActiveStatusDelegatesToTheUserLevel() {
+        found();
 
-        assertFalse(service.toggleActive(USERNAME, PASSWORD));
-        assertTrue(service.toggleActive(USERNAME, PASSWORD));
-        verify(trainerDao, times(2)).update(trainer);
+        service.changeActiveStatus(USERNAME, false);
+
+        verify(userService).changeActiveStatus(trainer.getUser(), false);
     }
 
-    private void authenticated() {
-        when(authenticationService.authenticateTrainer(USERNAME, PASSWORD)).thenReturn(trainer);
+    private void found() {
+        when(trainerDao.findByUsername(USERNAME)).thenReturn(Optional.of(trainer));
     }
 }

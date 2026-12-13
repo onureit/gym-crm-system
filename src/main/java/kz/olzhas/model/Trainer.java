@@ -53,9 +53,10 @@ public class Trainer {
         this.specialization = specialization;
     }
 
-    public void updateProfile(String firstName, String lastName, TrainingType specialization) {
+    /** Specialization is read-only after registration, so only the name and status change. */
+    public void updateProfile(String firstName, String lastName, boolean active) {
         user.rename(firstName, lastName);
-        this.specialization = specialization;
+        user.setActive(active);
     }
 
     public void assignCredentials(String username, String password) {
@@ -64,10 +65,6 @@ public class Trainer {
 
     public void changePassword(String newPassword) {
         user.changePassword(newPassword);
-    }
-
-    public void toggleActive() {
-        user.toggleActive();
     }
 
     public Long getId() {

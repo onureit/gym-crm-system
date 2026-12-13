@@ -1,10 +1,11 @@
 package kz.olzhas.service;
 
+import kz.olzhas.TestData;
 import kz.olzhas.TestTypes;
 import kz.olzhas.dao.TraineeDao;
 import kz.olzhas.dao.TrainerDao;
-import kz.olzhas.exceptions.AuthenticationException;
-import kz.olzhas.exceptions.TrainerNotFoundException;
+import kz.olzhas.exceptions.ConflictException;
+import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.exceptions.ValidationException;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
@@ -20,154 +21,137 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.StrictStubs.class)
 public class TraineeServiceTest {
     private static final String USERNAME = "John.Smith";
-    private static final String PASSWORD = "secret12345";
 
     @Mock private TraineeDao traineeDao;
     @Mock private TrainerDao trainerDao;
-    @Mock private AuthenticationService authenticationService;
+    @Mock private UserService userService;
     @Mock private UserRegistry userRegistry;
     private TraineeService service;
     private Trainee trainee;
 
     @Before
     public void setUp() {
-        service = new TraineeService(traineeDao, trainerDao, authenticationService, userRegistry);
-        trainee = new Trainee(1L, "John", "Smith", USERNAME, PASSWORD, true,
-                LocalDate.of(1995, 4, 15), "Old street");
+        service = new TraineeService(traineeDao, trainerDao, userService, userRegistry);
+        trainee = TestData.trainee("John", "Smith");
     }
 
     @Test
     public void createGeneratesCredentialsAndSaves() {
         when(userRegistry.generateUsername("John", "Smith")).thenReturn(USERNAME);
-        when(userRegistry.generatePassword()).thenReturn(PASSWORD);
+        when(userRegistry.generatePassword()).thenReturn(TestData.PASSWORD);
         when(traineeDao.create(any(Trainee.class))).thenAnswer(call -> call.getArgument(0));
 
         Trainee created = service.create(" John ", "Smith", LocalDate.of(1995, 4, 15), "Street");
 
         assertEquals("John", created.getFirstName());
         assertEquals(USERNAME, created.getUsername());
-        assertEquals(PASSWORD, created.getPassword());
+        assertEquals(TestData.PASSWORD, created.getPassword());
         assertTrue(created.isActive());
         verify(traineeDao).create(created);
     }
 
     @Test
-    public void createRejectsMissingNames() {
+    public void createRejectsMissingNamesAndFutureBirthDate() {
         assertThrows(ValidationException.class, () -> service.create(null, "Smith", null, null));
         assertThrows(ValidationException.class, () -> service.create("John", " ", null, null));
+        assertThrows(ValidationException.class,
+                () -> service.create("John", "Smith", LocalDate.now().plusDays(1), null));
         verifyNoInteractions(traineeDao, userRegistry);
     }
 
     @Test
-    public void matchCredentialsDelegatesToAuthentication() {
-        when(authenticationService.matchTrainee(USERNAME, PASSWORD)).thenReturn(true);
+    public void createRejectsAPersonAlreadyRegisteredAsTrainer() {
+        when(trainerDao.existsByFullName("John", "Smith")).thenReturn(true);
 
-        assertTrue(service.matchCredentials(USERNAME, PASSWORD));
+        assertThrows(ConflictException.class, () -> service.create("John", "Smith", null, null));
+        verifyNoInteractions(traineeDao, userRegistry);
     }
 
     @Test
-    public void findByUsernameReturnsTheAuthenticatedProfile() {
-        authenticated();
+    public void getByUsernameReturnsTheTrainee() {
+        found();
 
-        assertSame(trainee, service.findByUsername(USERNAME, PASSWORD));
+        assertSame(trainee, service.getByUsername(USERNAME));
     }
 
     @Test
-    public void operationsFailWhenAuthenticationFails() {
-        when(authenticationService.authenticateTrainee(USERNAME, "wrong"))
-                .thenThrow(new AuthenticationException("Invalid username or password."));
+    public void getByUsernameFailsForUnknownTrainee() {
+        when(traineeDao.findByUsername("Nobody")).thenReturn(Optional.empty());
 
-        assertThrows(AuthenticationException.class,
-                () -> service.changePassword(USERNAME, "wrong", "newPass123"));
-        assertThrows(AuthenticationException.class, () -> service.delete(USERNAME, "wrong"));
-        verifyNoInteractions(traineeDao);
+        assertThrows(ResourceNotFoundException.class, () -> service.getByUsername("Nobody"));
     }
 
     @Test
-    public void changePasswordUpdatesThePassword() {
-        authenticated();
-
-        service.changePassword(USERNAME, PASSWORD, "newPass123");
-
-        assertEquals("newPass123", trainee.getPassword());
-        verify(traineeDao).update(trainee);
-    }
-
-    @Test
-    public void changePasswordRejectsBlankPassword() {
-        authenticated();
-
-        assertThrows(ValidationException.class,
-                () -> service.changePassword(USERNAME, PASSWORD, " "));
-        verifyNoInteractions(traineeDao);
-    }
-
-    @Test
-    public void updateChangesTheProfile() {
-        authenticated();
+    public void updateReplacesTheProfile() {
+        found();
         when(traineeDao.update(trainee)).thenReturn(trainee);
 
-        Trainee updated = service.update(USERNAME, PASSWORD, "Johnny", "Smithson",
-                LocalDate.of(1990, 1, 1), "New street");
+        Trainee updated = service.update(USERNAME, "Johnny", "Smithson",
+                LocalDate.of(1990, 1, 1), "New street", false);
 
         assertEquals("Johnny", updated.getFirstName());
         assertEquals("Smithson", updated.getLastName());
         assertEquals("New street", updated.getAddress());
+        assertFalse(updated.isActive());
         assertEquals(USERNAME, updated.getUsername());
     }
 
     @Test
-    public void updateRejectsMissingNames() {
-        authenticated();
-
+    public void updateRejectsMissingNamesBeforeLoading() {
         assertThrows(ValidationException.class,
-                () -> service.update(USERNAME, PASSWORD, "", "Smith", null, null));
+                () -> service.update(USERNAME, "", "Smith", null, null, true));
         verifyNoInteractions(traineeDao);
     }
 
     @Test
-    public void toggleActiveIsNotIdempotent() {
-        authenticated();
+    public void changeActiveStatusDelegatesToTheUserLevel() {
+        found();
 
-        assertFalse(service.toggleActive(USERNAME, PASSWORD));
-        assertTrue(service.toggleActive(USERNAME, PASSWORD));
-        verify(traineeDao, times(2)).update(trainee);
+        service.changeActiveStatus(USERNAME, false);
+
+        verify(userService).changeActiveStatus(trainee.getUser(), false);
     }
 
     @Test
     public void deleteRemovesTheTrainee() {
-        authenticated();
+        found();
 
-        service.delete(USERNAME, PASSWORD);
+        service.delete(USERNAME);
 
         verify(traineeDao).delete(trainee);
     }
 
     @Test
-    public void getUnassignedTrainersUsesTheDao() {
-        authenticated();
-        List<Trainer> trainers = List.of(trainer("Jane.Doe"));
-        when(trainerDao.findNotAssignedToTrainee(USERNAME)).thenReturn(trainers);
+    public void getUnassignedActiveTrainersUsesTheDao() {
+        found();
+        List<Trainer> trainers = List.of(TestData.trainer("Jane", "Doe", TestTypes.YOGA));
+        when(trainerDao.findActiveNotAssignedToTrainee(USERNAME)).thenReturn(trainers);
 
-        assertSame(trainers, service.getUnassignedTrainers(USERNAME, PASSWORD));
+        assertSame(trainers, service.getUnassignedActiveTrainers(USERNAME));
     }
 
     @Test
     public void updateTrainersReplacesTheList() {
-        authenticated();
-        Trainer oldTrainer = trainer("Old.Trainer");
-        Trainer newTrainer = trainer("Jane.Doe");
+        found();
+        Trainer oldTrainer = TestData.trainer("Old", "Trainer", TestTypes.YOGA);
+        Trainer newTrainer = TestData.trainer("Jane", "Doe", TestTypes.YOGA);
         trainee.addTrainer(oldTrainer);
         when(trainerDao.findByUsername("Jane.Doe")).thenReturn(Optional.of(newTrainer));
 
-        List<Trainer> result = service.updateTrainers(USERNAME, PASSWORD, List.of("Jane.Doe"));
+        List<Trainer> result = service.updateTrainers(USERNAME, List.of("Jane.Doe"));
 
         assertEquals(List.of(newTrainer), result);
         assertTrue(oldTrainer.getTrainees().isEmpty());
@@ -176,19 +160,32 @@ public class TraineeServiceTest {
 
     @Test
     public void updateTrainersFailsForUnknownTrainer() {
-        authenticated();
+        found();
         when(trainerDao.findByUsername("Nobody")).thenReturn(Optional.empty());
 
-        assertThrows(TrainerNotFoundException.class,
-                () -> service.updateTrainers(USERNAME, PASSWORD, List.of("Nobody")));
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.updateTrainers(USERNAME, List.of("Nobody")));
+    }
+
+    @Test
+    public void updateTrainersRejectsInactiveTrainers() {
+        found();
+        Trainer inactive = TestData.trainer("Jane", "Doe", TestTypes.YOGA);
+        inactive.getUser().setActive(false);
+        when(trainerDao.findByUsername("Jane.Doe")).thenReturn(Optional.of(inactive));
+
+        assertThrows(ConflictException.class,
+                () -> service.updateTrainers(USERNAME, List.of("Jane.Doe")));
+        assertTrue(trainee.getTrainers().isEmpty());
+    }
+
+    @Test
+    public void updateTrainersRequiresAList() {
+        assertThrows(ValidationException.class, () -> service.updateTrainers(USERNAME, null));
         verifyNoInteractions(traineeDao);
     }
 
-    private void authenticated() {
-        when(authenticationService.authenticateTrainee(USERNAME, PASSWORD)).thenReturn(trainee);
-    }
-
-    private Trainer trainer(String username) {
-        return new Trainer(null, "First", "Last", username, PASSWORD, true, TestTypes.YOGA);
+    private void found() {
+        when(traineeDao.findByUsername(USERNAME)).thenReturn(Optional.of(trainee));
     }
 }

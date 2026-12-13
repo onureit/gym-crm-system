@@ -1,62 +1,51 @@
 package kz.olzhas.service;
 
-import kz.olzhas.dao.TraineeDao;
-import kz.olzhas.dao.TrainerDao;
+import kz.olzhas.dao.UserDao;
 import kz.olzhas.exceptions.AuthenticationException;
-import kz.olzhas.model.Trainee;
-import kz.olzhas.model.Trainer;
+import kz.olzhas.model.User;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+/** Checks username and password matching for any user, trainee or trainer. */
 @Service
 @Transactional(readOnly = true)
 public class AuthenticationService {
     private static final Logger LOGGER = LoggerFactory.getLogger(AuthenticationService.class);
+    private static final String INVALID_CREDENTIALS = "Invalid username or password.";
 
-    private final TraineeDao traineeDao;
-    private final TrainerDao trainerDao;
+    private final UserDao userDao;
 
-    public AuthenticationService(TraineeDao traineeDao, TrainerDao trainerDao) {
-        this.traineeDao = traineeDao;
-        this.trainerDao = trainerDao;
+    public AuthenticationService(UserDao userDao) {
+        this.userDao = userDao;
     }
 
-    public boolean matchTrainee(String username, String password) {
-        return traineeDao.findByUsername(username)
-                .map(trainee -> trainee.getPassword().equals(password))
-                .orElse(false);
-    }
-
-    public boolean matchTrainer(String username, String password) {
-        return trainerDao.findByUsername(username)
-                .map(trainer -> trainer.getPassword().equals(password))
-                .orElse(false);
-    }
-
-    public Trainee authenticateTrainee(String username, String password) {
-        Trainee trainee = traineeDao.findByUsername(username)
-                .filter(found -> found.getPassword().equals(password))
+    public User authenticate(String username, String password) {
+        if (username == null || password == null) {
+            throw fail(username);
+        }
+        User user = userDao.findByUsername(username)
+                .filter(found -> passwordMatches(found.getPassword(), password))
                 .orElseThrow(() -> fail(username));
-        LOGGER.debug("Trainee {} authenticated", username);
+        LOGGER.debug("User {} authenticated", username);
 
-        return trainee;
+        return user;
     }
 
-    public Trainer authenticateTrainer(String username, String password) {
-        Trainer trainer = trainerDao.findByUsername(username)
-                .filter(found -> found.getPassword().equals(password))
-                .orElseThrow(() -> fail(username));
-        LOGGER.debug("Trainer {} authenticated", username);
-
-        return trainer;
+    /** Constant-time comparison, so response timing does not reveal how much of a password matched. */
+    private static boolean passwordMatches(String expected, String actual) {
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
     }
 
-    private AuthenticationException fail(String username) {
+    private static AuthenticationException fail(String username) {
         LOGGER.warn("Authentication failed for username: {}", username);
 
-        return new AuthenticationException("Invalid username or password.");
+        return new AuthenticationException(INVALID_CREDENTIALS);
     }
 }

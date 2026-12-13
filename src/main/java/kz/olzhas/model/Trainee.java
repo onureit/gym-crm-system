@@ -69,9 +69,10 @@ public class Trainee {
         this.address = address;
     }
 
-    public void updateProfile(
-            String firstName, String lastName, LocalDate dateOfBirth, String address) {
+    public void updateProfile(String firstName, String lastName, LocalDate dateOfBirth,
+            String address, boolean active) {
         user.rename(firstName, lastName);
+        user.setActive(active);
         this.dateOfBirth = dateOfBirth;
         this.address = address;
     }
@@ -82,10 +83,6 @@ public class Trainee {
 
     public void changePassword(String newPassword) {
         user.changePassword(newPassword);
-    }
-
-    public void toggleActive() {
-        user.toggleActive();
     }
 
     public void addTrainer(Trainer trainer) {

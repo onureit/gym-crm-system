@@ -1,14 +1,10 @@
 package kz.olzhas.service;
 
-import kz.olzhas.dao.TrainerDao;
 import kz.olzhas.dao.TrainingDao;
-import kz.olzhas.dao.TrainingTypeDao;
-import kz.olzhas.exceptions.TrainerNotFoundException;
-import kz.olzhas.exceptions.ValidationException;
+import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
-import kz.olzhas.model.TrainingType;
 import kz.olzhas.util.Validator;
 
 import org.slf4j.Logger;
@@ -19,56 +15,54 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 
+/** Trainings can only be added and searched: there is no update or delete. */
 @Service
 @Transactional
 public class TrainingService {
     private static final Logger LOGGER = LoggerFactory.getLogger(TrainingService.class);
 
     private final TrainingDao trainingDao;
-    private final TrainerDao trainerDao;
-    private final TrainingTypeDao trainingTypeDao;
-    private final AuthenticationService authenticationService;
+    private final TraineeService traineeService;
+    private final TrainerService trainerService;
 
-    public TrainingService(TrainingDao trainingDao, TrainerDao trainerDao,
-            TrainingTypeDao trainingTypeDao, AuthenticationService authenticationService) {
+    public TrainingService(TrainingDao trainingDao, TraineeService traineeService,
+            TrainerService trainerService) {
         this.trainingDao = trainingDao;
-        this.trainerDao = trainerDao;
-        this.trainingTypeDao = trainingTypeDao;
-        this.authenticationService = authenticationService;
+        this.traineeService = traineeService;
+        this.trainerService = trainerService;
     }
 
-    public Training create(String traineeUsername, String password, String trainerUsername,
-            String trainingName, String trainingType, LocalDate trainingDate, Integer duration) {
-        Trainee trainee = authenticationService.authenticateTrainee(traineeUsername, password);
-        String trainerName = Validator.requireText(trainerUsername, "Trainer username");
+    /** The training type is the trainer's specialization, so it is not part of the request. */
+    public Training create(String traineeUsername, String trainerUsername, String trainingName,
+            LocalDate trainingDate, Integer duration) {
         String name = Validator.requireText(trainingName, "Training name");
-        String typeName = Validator.requireText(trainingType, "Training type");
         LocalDate date = Validator.requireNotNull(trainingDate, "Training date");
         int minutes = Validator.requirePositive(duration, "Training duration");
 
-        Trainer trainer = trainerDao.findByUsername(trainerName).orElseThrow(() -> {
-            LOGGER.warn("Trainer {} does not exist", trainerName);
+        Trainee trainee = traineeService.getByUsername(
+                Validator.requireText(traineeUsername, "Trainee username"));
+        Trainer trainer = trainerService.getByUsername(
+                Validator.requireText(trainerUsername, "Trainer username"));
+        if (!trainee.isActive() || !trainer.isActive()) {
+            LOGGER.warn("Rejected training '{}': trainee {} or trainer {} is inactive",
+                    name, traineeUsername, trainerUsername);
+            throw new ConflictException("Trainings can only be added for active trainees and trainers.");
+        }
 
-            return new TrainerNotFoundException("Trainer " + trainerName + " does not exist.");
-        });
-        TrainingType type = trainingTypeDao.findByName(typeName).orElseThrow(() -> {
-            LOGGER.warn("Unknown training type: {}", typeName);
-
-            return new ValidationException("Unknown training type: " + typeName);
-        });
-
-        Training training = new Training(null, trainee, trainer, name, type, date, minutes);
+        Training training = new Training(
+                null, trainee, trainer, name, trainer.getSpecialization(), date, minutes);
         Training created = trainingDao.create(training);
         LOGGER.info("Created training '{}' for trainee {} with trainer {}",
-                name, traineeUsername, trainerName);
+                name, traineeUsername, trainerUsername);
 
         return created;
     }
 
     @Transactional(readOnly = true)
-    public List<Training> getTraineeTrainings(String username, String password,
-            LocalDate fromDate, LocalDate toDate, String trainerName, String trainingType) {
-        authenticationService.authenticateTrainee(username, password);
+    public List<Training> getTraineeTrainings(String username, LocalDate fromDate, LocalDate toDate,
+            String trainerName, String trainingType) {
+        Validator.requireValidPeriod(fromDate, toDate);
+        traineeService.getByUsername(username);
         List<Training> trainings = trainingDao.findTraineeTrainings(
                 username, fromDate, toDate, trainerName, trainingType);
         LOGGER.debug("Found {} trainings for trainee {}", trainings.size(), username);
@@ -77,9 +71,10 @@ public class TrainingService {
     }
 
     @Transactional(readOnly = true)
-    public List<Training> getTrainerTrainings(String username, String password,
-            LocalDate fromDate, LocalDate toDate, String traineeName) {
-        authenticationService.authenticateTrainer(username, password);
+    public List<Training> getTrainerTrainings(String username, LocalDate fromDate, LocalDate toDate,
+            String traineeName) {
+        Validator.requireValidPeriod(fromDate, toDate);
+        trainerService.getByUsername(username);
         List<Training> trainings = trainingDao.findTrainerTrainings(
                 username, fromDate, toDate, traineeName);
         LOGGER.debug("Found {} trainings for trainer {}", trainings.size(), username);

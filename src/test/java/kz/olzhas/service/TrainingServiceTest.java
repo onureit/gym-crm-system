@@ -1,11 +1,10 @@
 package kz.olzhas.service;
 
+import kz.olzhas.TestData;
 import kz.olzhas.TestTypes;
-import kz.olzhas.dao.TrainerDao;
 import kz.olzhas.dao.TrainingDao;
-import kz.olzhas.dao.TrainingTypeDao;
-import kz.olzhas.exceptions.AuthenticationException;
-import kz.olzhas.exceptions.TrainerNotFoundException;
+import kz.olzhas.exceptions.ConflictException;
+import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.exceptions.ValidationException;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
@@ -19,123 +18,120 @@ import org.mockito.junit.MockitoJUnitRunner;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.StrictStubs.class)
 public class TrainingServiceTest {
-    private static final String TRAINEE = "John.Smith";
-    private static final String TRAINER = "Jane.Doe";
-    private static final String PASSWORD = "secret12345";
-    private static final LocalDate DATE = LocalDate.of(2026, 10, 12);
+    private static final LocalDate DATE = LocalDate.of(2026, 3, 1);
 
     @Mock private TrainingDao trainingDao;
-    @Mock private TrainerDao trainerDao;
-    @Mock private TrainingTypeDao trainingTypeDao;
-    @Mock private AuthenticationService authenticationService;
+    @Mock private TraineeService traineeService;
+    @Mock private TrainerService trainerService;
     private TrainingService service;
     private Trainee trainee;
     private Trainer trainer;
 
     @Before
     public void setUp() {
-        service = new TrainingService(trainingDao, trainerDao, trainingTypeDao, authenticationService);
-        trainee = new Trainee(1L, "John", "Smith", TRAINEE, PASSWORD, true, null, null);
-        trainer = new Trainer(2L, "Jane", "Doe", TRAINER, PASSWORD, true, TestTypes.YOGA);
+        service = new TrainingService(trainingDao, traineeService, trainerService);
+        trainee = TestData.trainee("John", "Smith");
+        trainer = TestData.trainer("Jane", "Doe", TestTypes.LIFTING);
     }
 
     @Test
-    public void createSavesTheTraining() {
-        when(authenticationService.authenticateTrainee(TRAINEE, PASSWORD)).thenReturn(trainee);
-        when(trainerDao.findByUsername(TRAINER)).thenReturn(Optional.of(trainer));
-        when(trainingTypeDao.findByName("YOGA")).thenReturn(Optional.of(TestTypes.YOGA));
+    public void createUsesTheTrainersSpecializationAsType() {
+        participantsFound();
         when(trainingDao.create(any(Training.class))).thenAnswer(call -> call.getArgument(0));
 
-        Training created = service.create(TRAINEE, PASSWORD, TRAINER, "Morning yoga", "YOGA", DATE, 60);
+        Training created = service.create("John.Smith", "Jane.Doe", "Heavy day", DATE, 90);
 
         assertSame(trainee, created.getTrainee());
         assertSame(trainer, created.getTrainer());
-        assertEquals("Morning yoga", created.getTrainingName());
-        assertSame(TestTypes.YOGA, created.getTrainingType());
+        assertEquals(TestTypes.LIFTING, created.getTrainingType());
+        assertEquals("Heavy day", created.getTrainingName());
         assertEquals(DATE, created.getTrainingDate());
-        assertEquals(Integer.valueOf(60), created.getTrainingDuration());
+        assertEquals(Integer.valueOf(90), created.getTrainingDuration());
     }
 
     @Test
-    public void createRejectsInvalidFields() {
-        when(authenticationService.authenticateTrainee(TRAINEE, PASSWORD)).thenReturn(trainee);
-
+    public void createValidatesRequiredFieldsFirst() {
         assertThrows(ValidationException.class,
-                () -> service.create(TRAINEE, PASSWORD, TRAINER, " ", "YOGA", DATE, 60));
+                () -> service.create("John.Smith", "Jane.Doe", " ", DATE, 60));
         assertThrows(ValidationException.class,
-                () -> service.create(TRAINEE, PASSWORD, TRAINER, "Yoga", "YOGA", null, 60));
+                () -> service.create("John.Smith", "Jane.Doe", "Yoga", null, 60));
         assertThrows(ValidationException.class,
-                () -> service.create(TRAINEE, PASSWORD, TRAINER, "Yoga", "YOGA", DATE, 0));
+                () -> service.create("John.Smith", "Jane.Doe", "Yoga", DATE, 0));
         assertThrows(ValidationException.class,
-                () -> service.create(TRAINEE, PASSWORD, null, "Yoga", "YOGA", DATE, 60));
-        verifyNoInteractions(trainingDao, trainerDao, trainingTypeDao);
+                () -> service.create("John.Smith", null, "Yoga", DATE, 60));
+        verifyNoInteractions(trainingDao);
     }
 
     @Test
     public void createFailsForUnknownTrainer() {
-        when(authenticationService.authenticateTrainee(TRAINEE, PASSWORD)).thenReturn(trainee);
-        when(trainerDao.findByUsername("Nobody")).thenReturn(Optional.empty());
+        when(traineeService.getByUsername("John.Smith")).thenReturn(trainee);
+        when(trainerService.getByUsername("Nobody"))
+                .thenThrow(new ResourceNotFoundException("Trainer Nobody does not exist."));
 
-        assertThrows(TrainerNotFoundException.class,
-                () -> service.create(TRAINEE, PASSWORD, "Nobody", "Yoga", "YOGA", DATE, 60));
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.create("John.Smith", "Nobody", "Yoga", DATE, 60));
         verifyNoInteractions(trainingDao);
     }
 
     @Test
-    public void createFailsForUnknownTrainingType() {
-        when(authenticationService.authenticateTrainee(TRAINEE, PASSWORD)).thenReturn(trainee);
-        when(trainerDao.findByUsername(TRAINER)).thenReturn(Optional.of(trainer));
-        when(trainingTypeDao.findByName("JUDO")).thenReturn(Optional.empty());
+    public void createRejectsInactiveParticipants() {
+        participantsFound();
+        trainer.getUser().setActive(false);
 
-        assertThrows(ValidationException.class,
-                () -> service.create(TRAINEE, PASSWORD, TRAINER, "Judo", "JUDO", DATE, 60));
+        assertThrows(ConflictException.class,
+                () -> service.create("John.Smith", "Jane.Doe", "Yoga", DATE, 60));
         verifyNoInteractions(trainingDao);
-    }
-
-    @Test
-    public void createRequiresAuthentication() {
-        when(authenticationService.authenticateTrainee(TRAINEE, "wrong"))
-                .thenThrow(new AuthenticationException("Invalid username or password."));
-
-        assertThrows(AuthenticationException.class,
-                () -> service.create(TRAINEE, "wrong", TRAINER, "Yoga", "YOGA", DATE, 60));
-        verifyNoInteractions(trainingDao, trainerDao, trainingTypeDao);
     }
 
     @Test
     public void getTraineeTrainingsPassesTheCriteria() {
-        when(authenticationService.authenticateTrainee(TRAINEE, PASSWORD)).thenReturn(trainee);
-        List<Training> trainings = List.of(new Training());
-        when(trainingDao.findTraineeTrainings(TRAINEE, DATE, DATE, "Jane", "YOGA"))
+        List<Training> trainings = List.of(TestData.training(trainee, trainer, "Heavy day"));
+        when(trainingDao.findTraineeTrainings("John.Smith", DATE, null, "Jane", "LIFTING"))
                 .thenReturn(trainings);
 
         assertSame(trainings,
-                service.getTraineeTrainings(TRAINEE, PASSWORD, DATE, DATE, "Jane", "YOGA"));
+                service.getTraineeTrainings("John.Smith", DATE, null, "Jane", "LIFTING"));
     }
 
     @Test
     public void getTrainerTrainingsPassesTheCriteria() {
-        when(authenticationService.authenticateTrainer(TRAINER, PASSWORD)).thenReturn(trainer);
-        when(trainingDao.findTrainerTrainings(TRAINER, null, DATE, "John")).thenReturn(List.of());
+        List<Training> trainings = List.of(TestData.training(trainee, trainer, "Heavy day"));
+        when(trainingDao.findTrainerTrainings("Jane.Doe", null, DATE, "John")).thenReturn(trainings);
 
-        assertTrue(service.getTrainerTrainings(TRAINER, PASSWORD, null, DATE, "John").isEmpty());
+        assertSame(trainings, service.getTrainerTrainings("Jane.Doe", null, DATE, "John"));
     }
 
     @Test
-    public void getTrainerTrainingsRequiresAuthentication() {
-        when(authenticationService.authenticateTrainer(TRAINER, "wrong"))
-                .thenThrow(new AuthenticationException("Invalid username or password."));
+    public void searchesRejectAnInvertedPeriod() {
+        assertThrows(ValidationException.class, () -> service.getTraineeTrainings(
+                "John.Smith", DATE, DATE.minusDays(1), null, null));
+        assertThrows(ValidationException.class, () -> service.getTrainerTrainings(
+                "Jane.Doe", DATE, DATE.minusDays(1), null));
+        verifyNoInteractions(trainingDao, traineeService, trainerService);
+    }
 
-        assertThrows(AuthenticationException.class,
-                () -> service.getTrainerTrainings(TRAINER, "wrong", null, null, null));
+    @Test
+    public void searchesFailForUnknownUsers() {
+        when(traineeService.getByUsername("Nobody"))
+                .thenThrow(new ResourceNotFoundException("Trainee Nobody does not exist."));
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.getTraineeTrainings("Nobody", null, null, null, null));
         verifyNoInteractions(trainingDao);
+    }
+
+    private void participantsFound() {
+        when(traineeService.getByUsername("John.Smith")).thenReturn(trainee);
+        when(trainerService.getByUsername("Jane.Doe")).thenReturn(trainer);
     }
 }

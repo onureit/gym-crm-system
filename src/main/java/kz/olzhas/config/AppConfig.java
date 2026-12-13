@@ -24,7 +24,7 @@ import javax.sql.DataSource;
 import java.util.Properties;
 
 @Configuration
-@ComponentScan("kz.olzhas")
+@ComponentScan({"kz.olzhas.dao", "kz.olzhas.service", "kz.olzhas.util"})
 @PropertySource("classpath:application.properties")
 @EnableTransactionManagement
 public class AppConfig {

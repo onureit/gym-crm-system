@@ -1,5 +1,6 @@
 package kz.olzhas.dao.impl;
 
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.EntityManager;
@@ -16,12 +17,13 @@ public class TrainingTypeDaoJpa implements TrainingTypeDao {
     private EntityManager entityManager;
 
     @Override
-    public Optional<TrainingType> findByName(String name) {
-        String query = "SELECT t FROM TrainingType t WHERE LOWER(t.name) = LOWER(:name)";
+    public Optional<TrainingType> findById(Long id) {
+        return Optional.ofNullable(entityManager.find(TrainingType.class, id));
+    }
 
-        return entityManager.createQuery(query, TrainingType.class)
-                .setParameter("name", name)
-                .getResultStream()
-                .findFirst();
+    @Override
+    public List<TrainingType> findAll() {
+        return entityManager.createQuery("SELECT t FROM TrainingType t ORDER BY t.id", TrainingType.class)
+                .getResultList();
     }
 }

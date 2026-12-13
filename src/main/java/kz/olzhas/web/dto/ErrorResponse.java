@@ -1,0 +1,15 @@
+package kz.olzhas.web.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.Instant;
+
+@Schema(description = "Error body returned by every endpoint")
+public record ErrorResponse(
+        Instant timestamp,
+        @Schema(example = "404") int status,
+        @Schema(example = "Not Found") String error,
+        @Schema(example = "Trainee John.Smith does not exist.") String message,
+        @Schema(example = "/api/v1/trainees/John.Smith") String path,
+        @Schema(description = "Id to find this request in the logs") String transactionId) {
+}

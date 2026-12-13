@@ -2,7 +2,8 @@ package kz.olzhas.service;
 
 import kz.olzhas.dao.TraineeDao;
 import kz.olzhas.dao.TrainerDao;
-import kz.olzhas.exceptions.TrainerNotFoundException;
+import kz.olzhas.exceptions.ConflictException;
+import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.util.UserRegistry;
@@ -14,11 +15,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Trainee use cases. Authentication happens before these methods are called (see the web layer),
+ * so they work with an already verified username.
+ */
 @Service
 @Transactional
 public class TraineeService {
@@ -26,20 +31,27 @@ public class TraineeService {
 
     private final TraineeDao traineeDao;
     private final TrainerDao trainerDao;
-    private final AuthenticationService authenticationService;
+    private final UserService userService;
     private final UserRegistry userRegistry;
 
-    public TraineeService(TraineeDao traineeDao, TrainerDao trainerDao,
-            AuthenticationService authenticationService, UserRegistry userRegistry) {
+    public TraineeService(TraineeDao traineeDao, TrainerDao trainerDao, UserService userService,
+            UserRegistry userRegistry) {
         this.traineeDao = traineeDao;
         this.trainerDao = trainerDao;
-        this.authenticationService = authenticationService;
+        this.userService = userService;
         this.userRegistry = userRegistry;
     }
 
     public Trainee create(String firstName, String lastName, LocalDate dateOfBirth, String address) {
         String first = Validator.requireText(firstName, "First name");
         String last = Validator.requireText(lastName, "Last name");
+        Validator.requireNotInFuture(dateOfBirth, "Date of birth");
+        if (trainerDao.existsByFullName(first, last)) {
+            LOGGER.warn("Rejected trainee registration: {} {} is already registered as a trainer",
+                    first, last);
+            throw new ConflictException(
+                    first + " " + last + " is already registered as a trainer.");
+        }
 
         Trainee trainee = new Trainee(first, last, true, dateOfBirth, address);
         trainee.assignCredentials(
@@ -51,72 +63,74 @@ public class TraineeService {
     }
 
     @Transactional(readOnly = true)
-    public boolean matchCredentials(String username, String password) {
-        return authenticationService.matchTrainee(username, password);
+    public Trainee getByUsername(String username) {
+        return traineeDao.findByUsername(username).orElseThrow(() -> {
+            LOGGER.warn("Trainee {} does not exist", username);
+
+            return new ResourceNotFoundException("Trainee " + username + " does not exist.");
+        });
     }
 
-    @Transactional(readOnly = true)
-    public Trainee findByUsername(String username, String password) {
-        return authenticationService.authenticateTrainee(username, password);
-    }
+    public Trainee update(String username, String firstName, String lastName,
+            LocalDate dateOfBirth, String address, boolean active) {
+        String first = Validator.requireText(firstName, "First name");
+        String last = Validator.requireText(lastName, "Last name");
+        Validator.requireNotInFuture(dateOfBirth, "Date of birth");
 
-    public void changePassword(String username, String password, String newPassword) {
-        Trainee trainee = authenticationService.authenticateTrainee(username, password);
-        trainee.changePassword(Validator.requireText(newPassword, "New password"));
-        traineeDao.update(trainee);
-        LOGGER.info("Changed password of trainee: {}", username);
-    }
-
-    public Trainee update(String username, String password, String firstName, String lastName,
-            LocalDate dateOfBirth, String address) {
-        Trainee trainee = authenticationService.authenticateTrainee(username, password);
-        trainee.updateProfile(Validator.requireText(firstName, "First name"),
-                Validator.requireText(lastName, "Last name"), dateOfBirth, address);
+        Trainee trainee = getByUsername(username);
+        trainee.updateProfile(first, last, dateOfBirth, address, active);
         Trainee updated = traineeDao.update(trainee);
-        LOGGER.info("Updated trainee: {}", username);
+        LOGGER.info("Updated trainee profile: {}", username);
 
         return updated;
     }
 
-    public boolean toggleActive(String username, String password) {
-        Trainee trainee = authenticationService.authenticateTrainee(username, password);
-        trainee.toggleActive();
-        traineeDao.update(trainee);
-        LOGGER.info("Trainee {} is now {}", username, trainee.isActive() ? "active" : "inactive");
-
-        return trainee.isActive();
+    public void changeActiveStatus(String username, boolean active) {
+        userService.changeActiveStatus(getByUsername(username).getUser(), active);
     }
 
-    public void delete(String username, String password) {
-        Trainee trainee = authenticationService.authenticateTrainee(username, password);
-        traineeDao.delete(trainee);
-        LOGGER.info("Deleted trainee: {}", username);
+    public void delete(String username) {
+        traineeDao.delete(getByUsername(username));
+        LOGGER.info("Deleted trainee {} together with their trainings", username);
     }
 
     @Transactional(readOnly = true)
-    public List<Trainer> getUnassignedTrainers(String username, String password) {
-        authenticationService.authenticateTrainee(username, password);
+    public List<Trainer> getUnassignedActiveTrainers(String username) {
+        getByUsername(username);
+        List<Trainer> trainers = trainerDao.findActiveNotAssignedToTrainee(username);
+        LOGGER.debug("Found {} active trainers not assigned to trainee {}", trainers.size(), username);
 
-        return trainerDao.findNotAssignedToTrainee(username);
+        return trainers;
     }
 
-    public List<Trainer> updateTrainers(String username, String password, List<String> trainerUsernames) {
-        Trainee trainee = authenticationService.authenticateTrainee(username, password);
-        Validator.requireNotNull(trainerUsernames, "Trainer list");
+    public List<Trainer> updateTrainers(String username, List<String> trainerUsernames) {
+        Validator.requireNotNull(trainerUsernames, "Trainers list");
+        Trainee trainee = getByUsername(username);
 
         Set<Trainer> trainers = new HashSet<>();
         for (String trainerUsername : trainerUsernames) {
-            trainers.add(trainerDao.findByUsername(trainerUsername).orElseThrow(() -> {
-                LOGGER.warn("Trainer {} does not exist", trainerUsername);
-
-                return new TrainerNotFoundException(
-                        "Trainer " + trainerUsername + " does not exist.");
-            }));
+            trainers.add(findActiveTrainer(Validator.requireText(trainerUsername, "Trainer username")));
         }
         trainee.replaceTrainers(trainers);
         traineeDao.update(trainee);
         LOGGER.info("Updated trainers of trainee {}: {}", username, trainerUsernames);
 
-        return new ArrayList<>(trainee.getTrainers());
+        return trainee.getTrainers().stream()
+                .sorted(Comparator.comparing(Trainer::getUsername))
+                .toList();
+    }
+
+    private Trainer findActiveTrainer(String trainerUsername) {
+        Trainer trainer = trainerDao.findByUsername(trainerUsername).orElseThrow(() -> {
+            LOGGER.warn("Trainer {} does not exist", trainerUsername);
+
+            return new ResourceNotFoundException("Trainer " + trainerUsername + " does not exist.");
+        });
+        if (!trainer.isActive()) {
+            LOGGER.warn("Trainer {} is inactive and cannot be assigned", trainerUsername);
+            throw new ConflictException("Trainer " + trainerUsername + " is inactive.");
+        }
+
+        return trainer;
     }
 }
