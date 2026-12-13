@@ -1,21 +1,49 @@
 # gym-crm-system
 
 REST API for a gym CRM: trainee and trainer profiles, trainer assignments and trainings.
-Spring MVC 6 + Hibernate 6 on PostgreSQL, running in an embedded Tomcat.
+Spring Boot 3 + Hibernate 6 on PostgreSQL, with Actuator health checks and Prometheus metrics.
 
-## Run
+## Run locally
 
 1. Start PostgreSQL with a database named `gym_crm` (the schema and training types are created on startup).
-2. Create `.env` in the project root:
+2. Create `.env` in the project root (read automatically by the `local` profile):
    ```
    DB_USER=your_user
    DB_PASSWORD=your_password
    ```
-3. Start the API (port 8080, or set `SERVER_PORT`), either from VS Code (launch config "App") or with:
+3. Start the API (port 8080, or set `SERVER_PORT`), either from VS Code (launch config
+   "GymCrmApplication (local)") or with:
    ```
-   mvn compile exec:java
+   mvn spring-boot:run
    ```
 4. Open Swagger UI: http://localhost:8080/swagger-ui/index.html
+
+## Environments
+
+The environment is chosen with a Spring profile, e.g. `SPRING_PROFILES_ACTIVE=dev`. Without one, `local` is used.
+Each profile has its own database settings in `src/main/resources/application-{profile}.yml`:
+
+| Profile | Database | Credentials | Schema scripts on start | Swagger |
+|---------|----------|-------------|-------------------------|---------|
+| `local` | `localhost:5432/gym_crm`, pool 5 | `.env` (`DB_USER`, `DB_PASSWORD`) | yes | yes |
+| `dev` | `DB_URL`, default `dev-db.gym.internal:5432/gym_crm_dev`, pool 10 | `DB_USERNAME`, `DB_PASSWORD` | yes | yes |
+| `stg` | `DB_URL`, default `stg-db.gym.internal:5432/gym_crm_stg`, pool 20 | `DB_USERNAME`, `DB_PASSWORD` | no | yes |
+| `prod` | `DB_URL` (required, no default), pool 30 | `DB_USERNAME`, `DB_PASSWORD` | no | no |
+
+In every environment Hibernate only validates the mapping (`ddl-auto: validate`); the schema comes from `schem.sql`.
+
+## Monitoring (Actuator)
+
+- **Health:** http://localhost:8080/actuator/health. Besides Spring's own checks, it has three custom indicators:
+  - `trainingTypes`: DOWN when the constant training types list is empty.
+  - `databaseResponseTime`: DOWN when `SELECT 1` takes longer than `gym.health.database-max-response-time` (500 ms).
+  - `memory`: DOWN when heap usage is above `gym.health.memory-max-heap-usage` (90%).
+- **Prometheus:** http://localhost:8080/actuator/prometheus. Custom metrics:
+  - `gym_registrations_total{role}`: trainees and trainers registered.
+  - `gym_trainings_added_total{training_type}`: trainings added.
+  - `gym_authentication_attempts_total{result}`: credential checks that succeeded or failed.
+  - `gym_user_status_changes_total{status}`: users activated or deactivated.
+- **Info:** http://localhost:8080/actuator/info shows the application name and the active environment.
 
 ## Test
 
@@ -65,4 +93,4 @@ Errors return `{timestamp, status, error, message, path, transactionId}` with 40
   Errors are logged at WARN (4xx) or ERROR (5xx). Passwords are masked and the `Authorization`
   header is never logged.
 
-Logs go to the console and to `logs/gym-crm.log`.
+Logs go to the console; outside `local` they are also written to `logs/gym-crm.log`.

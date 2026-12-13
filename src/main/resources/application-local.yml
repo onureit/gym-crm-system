@@ -1,0 +1,18 @@
+# Developer machine: local PostgreSQL, credentials from the .env file in the project root.
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: jdbc:postgresql://localhost:5432/gym_crm
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+
+info:
+  application:
+    environment: local
+
+logging:
+  level:
+    kz.olzhas: DEBUG

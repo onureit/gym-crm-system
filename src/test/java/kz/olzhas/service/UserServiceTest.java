@@ -6,6 +6,7 @@ import kz.olzhas.exceptions.AuthenticationException;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ForbiddenException;
 import kz.olzhas.exceptions.ValidationException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.User;
 
 import org.junit.Before;
@@ -27,12 +28,13 @@ import static org.mockito.Mockito.when;
 public class UserServiceTest {
     @Mock private UserDao userDao;
     @Mock private AuthenticationService authenticationService;
+    @Mock private GymMetrics metrics;
     private UserService service;
     private User user;
 
     @Before
     public void setUp() {
-        service = new UserService(userDao, authenticationService);
+        service = new UserService(userDao, authenticationService, metrics);
         user = TestData.trainee("John", "Smith").getUser();
     }
 
@@ -80,6 +82,8 @@ public class UserServiceTest {
 
         service.changeActiveStatus(user, true);
         assertTrue(user.isActive());
+        verify(metrics).userStatusChanged(false);
+        verify(metrics).userStatusChanged(true);
     }
 
     @Test

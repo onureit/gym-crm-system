@@ -7,6 +7,7 @@ import kz.olzhas.dao.TrainerDao;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.exceptions.ValidationException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.util.UserRegistry;
 
@@ -37,13 +38,14 @@ public class TrainerServiceTest {
     @Mock private TrainingTypeService trainingTypeService;
     @Mock private UserService userService;
     @Mock private UserRegistry userRegistry;
+    @Mock private GymMetrics metrics;
     private TrainerService service;
     private Trainer trainer;
 
     @Before
     public void setUp() {
         service = new TrainerService(trainerDao, traineeDao, trainingTypeService, userService,
-                userRegistry);
+                userRegistry, metrics);
         trainer = TestData.trainer("Jane", "Doe", TestTypes.YOGA);
     }
 
@@ -59,6 +61,7 @@ public class TrainerServiceTest {
         assertEquals(USERNAME, created.getUsername());
         assertEquals(TestTypes.YOGA, created.getSpecialization());
         assertTrue(created.isActive());
+        verify(metrics).userRegistered(GymMetrics.Role.TRAINER);
     }
 
     @Test

@@ -7,6 +7,7 @@ import kz.olzhas.dao.TrainerDao;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.exceptions.ValidationException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.util.UserRegistry;
@@ -39,12 +40,13 @@ public class TraineeServiceTest {
     @Mock private TrainerDao trainerDao;
     @Mock private UserService userService;
     @Mock private UserRegistry userRegistry;
+    @Mock private GymMetrics metrics;
     private TraineeService service;
     private Trainee trainee;
 
     @Before
     public void setUp() {
-        service = new TraineeService(traineeDao, trainerDao, userService, userRegistry);
+        service = new TraineeService(traineeDao, trainerDao, userService, userRegistry, metrics);
         trainee = TestData.trainee("John", "Smith");
     }
 
@@ -61,6 +63,7 @@ public class TraineeServiceTest {
         assertEquals(TestData.PASSWORD, created.getPassword());
         assertTrue(created.isActive());
         verify(traineeDao).create(created);
+        verify(metrics).userRegistered(GymMetrics.Role.TRAINEE);
     }
 
     @Test

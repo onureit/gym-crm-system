@@ -3,6 +3,7 @@ package kz.olzhas.service;
 import kz.olzhas.dao.UserDao;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ForbiddenException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.User;
 import kz.olzhas.util.Validator;
 
@@ -19,10 +20,13 @@ public class UserService {
 
     private final UserDao userDao;
     private final AuthenticationService authenticationService;
+    private final GymMetrics metrics;
 
-    public UserService(UserDao userDao, AuthenticationService authenticationService) {
+    public UserService(UserDao userDao, AuthenticationService authenticationService,
+            GymMetrics metrics) {
         this.userDao = userDao;
         this.authenticationService = authenticationService;
+        this.metrics = metrics;
     }
 
     public void changePassword(String username, String oldPassword, String newPassword) {
@@ -46,6 +50,7 @@ public class UserService {
         }
         user.setActive(active);
         userDao.update(user);
+        metrics.userStatusChanged(active);
         LOGGER.info("User {} is now {}", user.getUsername(), describe(active));
     }
 

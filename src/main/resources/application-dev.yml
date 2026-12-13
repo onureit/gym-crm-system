@@ -1,0 +1,16 @@
+# Shared development environment: its own database; credentials come from the environment.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://dev-db.gym.internal:5432/gym_crm_dev}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+
+info:
+  application:
+    environment: dev
+
+logging:
+  level:
+    kz.olzhas: DEBUG

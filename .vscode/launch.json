@@ -2,13 +2,15 @@
     "configurations": [
         {
             "type": "java",
-            "name": "App<gym-crm-system>",
+            "name": "GymCrmApplication (local)",
             "request": "launch",
             "cwd": "${workspaceFolder}",
-            "mainClass": "kz.olzhas.App",
+            "mainClass": "kz.olzhas.GymCrmApplication",
             "projectName": "gym-crm-system",
             "args": "",
-            "envFile": "${workspaceFolder}/.env"
+            "env": {
+                "SPRING_PROFILES_ACTIVE": "local"
+            }
         }
     ]
 }

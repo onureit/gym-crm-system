@@ -1,0 +1,10 @@
+# Tests: in-memory H2 in PostgreSQL mode, so the real schem.sql and training-types.sql run unchanged.
+spring:
+  datasource:
+    url: jdbc:h2:mem:gym-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+
+info:
+  application:
+    environment: test

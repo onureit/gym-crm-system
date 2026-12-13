@@ -3,14 +3,16 @@ package kz.olzhas;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import kz.olzhas.config.AppConfig;
-import kz.olzhas.config.EmbeddedServer;
-import kz.olzhas.config.WebConfig;
 import kz.olzhas.web.filter.TransactionIdFilter;
 
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
+import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.junit4.SpringRunner;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -24,27 +26,55 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Runs the whole application (both Spring configurations, filters, interceptor, Swagger) in the
- * embedded Tomcat on a free port, against an in-memory H2 database, and calls it over HTTP.
+ * Runs the whole Spring Boot application (filters, interceptor, actuator, Swagger) on a free port
+ * with the "test" profile (in-memory H2 database) and calls it over HTTP.
  * Every test registers its own users, so the tests do not depend on each other.
  */
+@RunWith(SpringRunner.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureObservability // tests disable metrics export by default; this keeps /actuator/prometheus
+@ActiveProfiles("test")
 public class ApiIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient CLIENT = HttpClient.newHttpClient();
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
-    private static EmbeddedServer server;
-    private static String baseUrl;
 
-    @BeforeClass
-    public static void startServer() throws Exception {
-        server = new EmbeddedServer(0, AppConfig.class, WebConfig.class);
-        server.start();
-        baseUrl = "http://localhost:" + server.getPort();
+    @LocalServerPort
+    private int port;
+    private String baseUrl;
+
+    @Before
+    public void setUp() {
+        baseUrl = "http://localhost:" + port;
     }
 
-    @AfterClass
-    public static void stopServer() throws Exception {
-        server.stop();
+    @Test
+    public void healthIncludesTheCustomIndicators() throws Exception {
+        JsonNode health = JSON.readTree(call("GET", "/actuator/health", null, null).body());
+
+        assertEquals("UP", health.get("status").asText());
+        assertEquals("UP", health.at("/components/trainingTypes/status").asText());
+        assertEquals(3, health.at("/components/trainingTypes/details/count").asInt());
+        assertEquals("UP", health.at("/components/databaseResponseTime/status").asText());
+        assertEquals("UP", health.at("/components/memory/status").asText());
+    }
+
+    @Test
+    public void customMetricsArePublishedForPrometheus() throws Exception {
+        register("trainers", "{\"firstName\":\"Ike%s\",\"lastName\":\"Ma\",\"specializationId\":3}");
+
+        String metrics = call("GET", "/actuator/prometheus", null, null).body();
+
+        assertTrue(metrics.contains("gym_registrations_total{application=\"gym-crm\",role=\"trainer\"}"));
+        assertTrue(metrics.contains("gym_authentication_attempts_total{application=\"gym-crm\",result=\"failure\"}"));
+        assertTrue(metrics.contains("gym_user_status_changes_total{application=\"gym-crm\",status=\"activated\"}"));
+    }
+
+    @Test
+    public void infoShowsTheEnvironment() throws Exception {
+        JsonNode info = JSON.readTree(call("GET", "/actuator/info", null, null).body());
+
+        assertEquals("test", info.at("/application/environment").asText());
     }
 
     @Test
