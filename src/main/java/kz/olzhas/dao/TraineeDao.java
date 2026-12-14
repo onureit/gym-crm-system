@@ -11,7 +11,6 @@ public interface TraineeDao {
 
     void delete(Trainee trainee);
 
-    /** Loads the trainee together with the assigned trainers. */
     Optional<Trainee> findByUsername(String username);
 
     boolean existsByFullName(String firstName, String lastName);

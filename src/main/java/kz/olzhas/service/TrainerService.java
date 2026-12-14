@@ -15,10 +15,6 @@ import kz.olzhas.model.TrainingType;
 import kz.olzhas.util.UserRegistry;
 import kz.olzhas.util.Validator;
 
-/**
- * Trainer use cases. Authentication happens before these methods are called (see the web layer),
- * so they work with an already verified username.
- */
 @Service
 @Transactional
 public class TrainerService {

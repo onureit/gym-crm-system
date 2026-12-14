@@ -7,7 +7,6 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 
 import java.util.Locale;
 
-/** Validation messages in English whatever the server's locale, matching the other error messages. */
 public class EnglishMessageInterpolator implements MessageInterpolator {
     private final MessageInterpolator delegate = new ResourceBundleMessageInterpolator();
 

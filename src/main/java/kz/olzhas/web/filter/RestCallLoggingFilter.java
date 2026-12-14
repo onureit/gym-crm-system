@@ -14,11 +14,6 @@ import org.springframework.web.util.ContentCachingResponseWrapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/**
- * REST call logging: which endpoint was called, the request body, and the response status with
- * its body (the error message for failures). Passwords are masked; the Authorization header is
- * never logged.
- */
 public class RestCallLoggingFilter extends OncePerRequestFilter {
     private static final Logger LOGGER = LoggerFactory.getLogger(RestCallLoggingFilter.class);
     private static final String API_PREFIX = "/api/";
@@ -69,7 +64,6 @@ public class RestCallLoggingFilter extends OncePerRequestFilter {
         if (content.length == 0) {
             return "<empty>";
         }
-        // Mask before truncating, so a password cut in half cannot slip past the mask.
         String masked = SensitiveDataMasker.mask(new String(content, StandardCharsets.UTF_8));
 
         return masked.length() > MAX_LOGGED_BODY

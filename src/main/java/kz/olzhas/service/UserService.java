@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Operations shared by every user, whatever their role (trainee or trainer). */
 @Service
 @Transactional
 public class UserService {
@@ -38,10 +37,6 @@ public class UserService {
         LOGGER.info("Changed password of user {}", username);
     }
 
-    /**
-     * Activates or deactivates a user. Not idempotent: asking for the state the user is already in
-     * is rejected, so a repeated call fails instead of silently succeeding.
-     */
     public void changeActiveStatus(User user, boolean active) {
         if (user.isActive() == active) {
             LOGGER.warn("User {} is already {}", user.getUsername(), describe(active));

@@ -18,11 +18,6 @@ import org.springframework.web.servlet.HandlerMapping;
 
 import java.util.Map;
 
-/**
- * Authenticates every API call except the ones marked {@link PublicEndpoint}: checks the
- * username and password from the Basic "Authorization" header, rejects deactivated users and
- * makes sure a user only touches their own {username} resources.
- */
 @Component
 public class AuthenticationInterceptor implements HandlerInterceptor {
     public static final String AUTHENTICATED_USERNAME = "authenticatedUsername";

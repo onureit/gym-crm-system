@@ -18,6 +18,57 @@ Spring Boot 3 + Hibernate 6 on PostgreSQL, with Actuator health checks and Prome
    ```
 4. Open Swagger UI: http://localhost:8080/swagger-ui/index.html
 
+## Run with Docker
+
+The application and PostgreSQL run in two containers defined in [docker-compose.yml](docker-compose.yml),
+connected by the private network `gym-net`. The app reaches the database by its service name
+(`jdbc:postgresql://db:5432/gym_crm`) and runs with the `docker` Spring profile.
+Credentials are not in the Dockerfile or the image; Compose passes them to both containers at startup from `.env`.
+
+| File | Purpose |
+|------|---------|
+| [Dockerfile](Dockerfile) | Multi-stage build: Maven packages the jar, `eclipse-temurin:21-jre-alpine` runs it as a non-root user. Has a `HEALTHCHECK` on `/actuator/health`. |
+| [.dockerignore](.dockerignore) | Keeps `.env`, `target/`, `.git`, IDE files and docs out of the build context. |
+| [docker-compose.yml](docker-compose.yml) | Services `db` (PostgreSQL 16, data in volume `gym-db-data`) and `app` (starts once `db` is healthy). |
+| [application-docker.yml](src/main/resources/application-docker.yml) | Container profile: DB connection from `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`; logs to standard output only. |
+| [.env.example](.env.example) | Template for `.env` (`DB_USER`, `DB_PASSWORD`, optional `APP_PORT`). |
+
+**Build and start**
+```
+cp .env.example .env              # once; then set your own password in .env
+docker compose build              # build the image gym-crm:latest
+docker compose up -d              # start db, then app (waits for db to be healthy)
+```
+Without Compose the image can also be built with `docker build -t gym-crm .`.
+
+**Verify**
+```
+docker compose ps                                   # both containers "Up (healthy)"
+curl http://localhost:8080/actuator/health          # "status":"UP", including db and the custom indicators
+docker compose logs -f app                          # application logs (or: docker logs gym-crm-app)
+docker exec -it gym-crm-app sh                      # optional shell inside the app container
+```
+
+**Store and retrieve data**
+```
+curl -X POST http://localhost:8080/api/v1/trainees -H "Content-Type: application/json" \
+     -d '{"firstName":"Docker","lastName":"Demo","dateOfBirth":"1995-05-05","address":"Astana"}'
+# -> {"username":"Docker.Demo","password":"<generated>"}
+curl -u Docker.Demo:<generated> http://localhost:8080/api/v1/trainees/Docker.Demo
+```
+To look at the rows directly:
+`docker exec -it gym-crm-db sh -c 'psql -U "$POSTGRES_USER" -d gym_crm -c "select username from gym_crm.app_user"'`
+
+**Stop and restart**
+```
+docker compose restart app        # restart the application; it reconnects to the database
+docker compose restart db         # restart the database; the app's connection pool reconnects by itself
+docker compose stop               # stop both containers (start again with: docker compose start)
+docker compose down               # remove the containers and network; data stays in volume gym-db-data
+docker compose down -v            # also delete the database volume (clean start)
+```
+After any restart, `curl -u ... /api/v1/trainees/Docker.Demo` still returns the stored trainee.
+
 ## Environments
 
 The environment is chosen with a Spring profile, e.g. `SPRING_PROFILES_ACTIVE=dev`. Without one, `local` is used.
@@ -29,6 +80,7 @@ Each profile has its own database settings in `src/main/resources/application-{p
 | `dev` | `DB_URL`, default `dev-db.gym.internal:5432/gym_crm_dev`, pool 10 | `DB_USERNAME`, `DB_PASSWORD` | yes | yes |
 | `stg` | `DB_URL`, default `stg-db.gym.internal:5432/gym_crm_stg`, pool 20 | `DB_USERNAME`, `DB_PASSWORD` | no | yes |
 | `prod` | `DB_URL` (required, no default), pool 30 | `DB_USERNAME`, `DB_PASSWORD` | no | no |
+| `docker` | `DB_URL`, default `db:5432/gym_crm` (Compose service), pool 10 | `DB_USERNAME`, `DB_PASSWORD` from the container environment | yes | yes |
 
 In every environment Hibernate only validates the mapping (`ddl-auto: validate`); the schema comes from `schem.sql`.
 

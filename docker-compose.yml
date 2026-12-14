@@ -1,0 +1,44 @@
+name: gym-crm
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: gym-crm-db
+    environment:
+      POSTGRES_DB: gym_crm
+      POSTGRES_USER: ${DB_USER:?DB_USER is not set, see .env.example}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is not set, see .env.example}
+    volumes:
+      - gym-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - gym-net
+
+  app:
+    build: .
+    image: gym-crm:latest
+    container_name: gym-crm-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_URL: jdbc:postgresql://db:5432/gym_crm
+      DB_USERNAME: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    restart: unless-stopped
+    networks:
+      - gym-net
+
+networks:
+  gym-net:
+
+volumes:
+  gym-db-data:

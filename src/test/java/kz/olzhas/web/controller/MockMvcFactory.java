@@ -11,7 +11,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 
-/** Standalone MockMvc with the same JSON, validation and error handling as the application. */
 public final class MockMvcFactory {
     private MockMvcFactory() {
     }

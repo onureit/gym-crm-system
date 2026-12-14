@@ -8,7 +8,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 
-/** Registers the logging filters; the transaction id must be set before the REST call is logged. */
 @Configuration
 public class FilterConfig {
 

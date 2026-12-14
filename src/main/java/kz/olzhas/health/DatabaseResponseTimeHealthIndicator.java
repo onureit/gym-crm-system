@@ -9,11 +9,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
-/**
- * Spring's own "db" indicator only says whether the database answers; this one also says whether it
- * answers fast enough. DOWN when a trivial query is slower than gym.health.database-max-response-time
- * or fails. Shown as "databaseResponseTime" under /actuator/health.
- */
 @Component("databaseResponseTime")
 public class DatabaseResponseTimeHealthIndicator implements HealthIndicator {
     private static final Logger LOGGER = LoggerFactory.getLogger(DatabaseResponseTimeHealthIndicator.class);

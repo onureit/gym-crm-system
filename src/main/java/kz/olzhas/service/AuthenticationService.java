@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
-/** Checks username and password matching for any user, trainee or trainer. */
 @Service
 @Transactional(readOnly = true)
 public class AuthenticationService {
@@ -41,7 +40,6 @@ public class AuthenticationService {
         return user;
     }
 
-    /** Constant-time comparison, so response timing does not reveal how much of a password matched. */
     private static boolean passwordMatches(String expected, String actual) {
         return MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));

@@ -59,7 +59,6 @@ public class TrainingDaoJpa implements TrainingDao {
         return run(query, params);
     }
 
-    /** Matches the first name or the full name ("Jane" or "Jane Doe"), ignoring case. */
     private void addNameFilter(StringBuilder query, Map<String, Object> params, String userAlias,
             String name) {
         if (name != null && !name.isBlank()) {

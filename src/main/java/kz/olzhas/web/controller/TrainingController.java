@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Trainings can only be added through the API: there is no update or delete endpoint. */
 @RestController
 @RequestMapping("/api/v1/trainings")
 @Tag(name = "Trainings", description = "Adding trainings")

@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** Read-only access to the constant list of training types. */
 @Service
 @Transactional(readOnly = true)
 public class TrainingTypeService {

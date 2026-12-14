@@ -21,10 +21,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Trainee use cases. Authentication happens before these methods are called (see the web layer),
- * so they work with an already verified username.
- */
 @Service
 @Transactional
 public class TraineeService {

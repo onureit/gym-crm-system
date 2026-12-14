@@ -14,7 +14,6 @@ import org.springframework.context.annotation.Configuration;
 
 import java.util.List;
 
-/** Swagger: the OpenAPI document is served at /v3/api-docs and the UI at /swagger-ui/index.html. */
 @Configuration
 @OpenAPIDefinition(
         info = @Info(title = "Gym CRM API", version = "v1",
@@ -25,7 +24,6 @@ import java.util.List;
 public class OpenApiConfig {
     public static final String BASIC_AUTH = "basicAuth";
 
-    /** Documents {@link PublicEndpoint} handlers as open, from the same annotation the interceptor reads. */
     @Bean
     public OperationCustomizer publicEndpointCustomizer() {
         return (operation, handlerMethod) -> {
