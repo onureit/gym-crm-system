@@ -54,13 +54,17 @@ public class TraineeServiceTest {
     public void createGeneratesCredentialsAndSaves() {
         when(userRegistry.generateUsername("John", "Smith")).thenReturn(USERNAME);
         when(userRegistry.generatePassword()).thenReturn(TestData.PASSWORD);
+        when(userService.hashPassword(TestData.PASSWORD)).thenReturn("hashed");
         when(traineeDao.create(any(Trainee.class))).thenAnswer(call -> call.getArgument(0));
 
-        Trainee created = service.create(" John ", "Smith", LocalDate.of(1995, 4, 15), "Street");
+        Registration<Trainee> registration =
+                service.create(" John ", "Smith", LocalDate.of(1995, 4, 15), "Street");
+        Trainee created = registration.profile();
 
+        assertEquals(TestData.PASSWORD, registration.password());
         assertEquals("John", created.getFirstName());
         assertEquals(USERNAME, created.getUsername());
-        assertEquals(TestData.PASSWORD, created.getPassword());
+        assertEquals("hashed", created.getPassword());
         assertTrue(created.isActive());
         verify(traineeDao).create(created);
         verify(metrics).userRegistered(GymMetrics.Role.TRAINEE);

@@ -38,7 +38,7 @@ public class TrainerService {
         this.metrics = metrics;
     }
 
-    public Trainer create(String firstName, String lastName, Long specializationId) {
+    public Registration<Trainer> create(String firstName, String lastName, Long specializationId) {
         String first = Validator.requireText(firstName, "First name");
         String last = Validator.requireText(lastName, "Last name");
         TrainingType specialization = trainingTypeService.getById(
@@ -51,13 +51,14 @@ public class TrainerService {
         }
 
         Trainer trainer = new Trainer(first, last, true, specialization);
-        trainer.assignCredentials(
-                userRegistry.generateUsername(first, last), userRegistry.generatePassword());
+        String password = userRegistry.generatePassword();
+        trainer.assignCredentials(userRegistry.generateUsername(first, last),
+                userService.hashPassword(password));
         Trainer created = trainerDao.create(trainer);
         metrics.userRegistered(GymMetrics.Role.TRAINER);
         LOGGER.info("Created trainer with username: {}", created.getUsername());
 
-        return created;
+        return new Registration<>(created, password);
     }
 
     @Transactional(readOnly = true)

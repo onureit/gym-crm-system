@@ -4,13 +4,13 @@ import kz.olzhas.TestData;
 import kz.olzhas.exceptions.AuthenticationException;
 import kz.olzhas.exceptions.ForbiddenException;
 import kz.olzhas.model.User;
-import kz.olzhas.service.AuthenticationService;
 import kz.olzhas.service.UserService;
-import kz.olzhas.web.controller.AuthController;
 import kz.olzhas.web.controller.TraineeController;
+import kz.olzhas.web.controller.TrainingTypeController;
 import kz.olzhas.web.dto.ActiveStatusRequest;
 import kz.olzhas.web.dto.TraineeRegistrationRequest;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -18,11 +18,14 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -38,7 +41,6 @@ import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.StrictStubs.class)
 public class AuthenticationInterceptorTest {
-    @Mock private AuthenticationService authenticationService;
     @Mock private UserService userService;
     private AuthenticationInterceptor interceptor;
     private MockHttpServletRequest request;
@@ -46,50 +48,65 @@ public class AuthenticationInterceptorTest {
 
     @Before
     public void setUp() {
-        interceptor = new AuthenticationInterceptor(authenticationService, userService);
+        interceptor = new AuthenticationInterceptor(userService);
         request = new MockHttpServletRequest();
         user = TestData.trainee("John", "Smith").getUser();
     }
 
+    @After
+    public void clearContext() {
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
-    public void publicEndpointsSkipAuthentication() throws Exception {
+    public void publicEndpointsSkipTheChecks() throws Exception {
         assertTrue(handle(handler(TraineeController.class, "register", TraineeRegistrationRequest.class)));
-        verifyNoInteractions(authenticationService, userService);
+        verifyNoInteractions(userService);
     }
 
     @Test
     public void nonControllerHandlersAreIgnored() {
         assertTrue(interceptor.preHandle(request, new MockHttpServletResponse(), new Object()));
-        verifyNoInteractions(authenticationService);
+        verifyNoInteractions(userService);
     }
 
     @Test
-    public void validCredentialsAreAcceptedAndRemembered() throws Exception {
-        loginAs("John.Smith", TestData.PASSWORD);
+    public void authenticatedUserIsRemembered() throws Exception {
+        authenticateAs("John.Smith");
 
-        assertTrue(handle(handler(AuthController.class, "login")));
+        assertTrue(handle(handler(TrainingTypeController.class, "getAll")));
         assertEquals("John.Smith", request.getAttribute(AuthenticationInterceptor.AUTHENTICATED_USERNAME));
         verify(userService).ensureActive(user);
     }
 
     @Test
-    public void missingCredentialsAreRejected() {
-        assertThrows(AuthenticationException.class, () -> handle(handler(AuthController.class, "login")));
-        verifyNoInteractions(authenticationService);
+    public void missingAuthenticationIsRejected() {
+        assertThrows(AuthenticationException.class,
+                () -> handle(handler(TrainingTypeController.class, "getAll")));
+    }
+
+    @Test
+    public void anonymousAuthenticationIsRejected() {
+        SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
+                "key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
+
+        assertThrows(AuthenticationException.class,
+                () -> handle(handler(TrainingTypeController.class, "getAll")));
+        verifyNoInteractions(userService);
     }
 
     @Test
     public void deactivatedUsersAreRejected() throws Exception {
-        loginAs("John.Smith", TestData.PASSWORD);
+        authenticateAs("John.Smith");
         doThrow(new ForbiddenException("User John.Smith is deactivated.")).when(userService).ensureActive(user);
 
-        assertThrows(ForbiddenException.class, () -> handle(handler(AuthController.class, "login")));
+        assertThrows(ForbiddenException.class, () -> handle(handler(TrainingTypeController.class, "getAll")));
         assertNull(request.getAttribute(AuthenticationInterceptor.AUTHENTICATED_USERNAME));
     }
 
     @Test
     public void deactivatedUsersMayStillChangeTheirStatus() throws Exception {
-        loginAs("John.Smith", TestData.PASSWORD);
+        authenticateAs("John.Smith");
         pathUsername("John.Smith");
 
         assertTrue(handle(handler(TraineeController.class, "changeStatus", String.class, ActiveStatusRequest.class)));
@@ -98,7 +115,7 @@ public class AuthenticationInterceptorTest {
 
     @Test
     public void accessToAnotherUsersResourceIsForbidden() throws Exception {
-        loginAs("John.Smith", TestData.PASSWORD);
+        authenticateAs("John.Smith");
         pathUsername("Jane.Doe");
 
         assertThrows(ForbiddenException.class,
@@ -107,17 +124,16 @@ public class AuthenticationInterceptorTest {
 
     @Test
     public void accessToOwnResourceIsAllowed() throws Exception {
-        loginAs("John.Smith", TestData.PASSWORD);
+        authenticateAs("John.Smith");
         pathUsername("John.Smith");
 
         assertTrue(handle(handler(TraineeController.class, "getProfile", String.class)));
     }
 
-    private void loginAs(String username, String password) {
-        String token = Base64.getEncoder().encodeToString(
-                (username + ":" + password).getBytes(StandardCharsets.UTF_8));
-        request.addHeader("Authorization", "Basic " + token);
-        when(authenticationService.authenticate(username, password)).thenReturn(user);
+    private void authenticateAs(String username) {
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(username, "token", List.of()));
+        when(userService.getByUsername(username)).thenReturn(user);
     }
 
     private void pathUsername(String username) {

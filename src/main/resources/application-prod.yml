@@ -1,5 +1,3 @@
-# Production: every connection setting must be provided by the environment (no defaults), the
-# schema is managed outside the application, and Swagger and health details are not exposed.
 spring:
   datasource:
     url: ${DB_URL}

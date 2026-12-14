@@ -54,10 +54,14 @@ public class TrainerServiceTest {
         when(trainingTypeService.getById(1L)).thenReturn(TestTypes.YOGA);
         when(userRegistry.generateUsername("Jane", "Doe")).thenReturn(USERNAME);
         when(userRegistry.generatePassword()).thenReturn(TestData.PASSWORD);
+        when(userService.hashPassword(TestData.PASSWORD)).thenReturn("hashed");
         when(trainerDao.create(any(Trainer.class))).thenAnswer(call -> call.getArgument(0));
 
-        Trainer created = service.create("Jane", "Doe", 1L);
+        Registration<Trainer> registration = service.create("Jane", "Doe", 1L);
+        Trainer created = registration.profile();
 
+        assertEquals(TestData.PASSWORD, registration.password());
+        assertEquals("hashed", created.getPassword());
         assertEquals(USERNAME, created.getUsername());
         assertEquals(TestTypes.YOGA, created.getSpecialization());
         assertTrue(created.isActive());

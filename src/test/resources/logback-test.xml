@@ -5,7 +5,6 @@
         </encoder>
     </appender>
 
-    <!-- Tests only print problems; the log statements themselves still run. -->
     <root level="ERROR">
         <appender-ref ref="CONSOLE"/>
     </root>

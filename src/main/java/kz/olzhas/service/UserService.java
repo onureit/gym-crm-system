@@ -1,6 +1,7 @@
 package kz.olzhas.service;
 
 import kz.olzhas.dao.UserDao;
+import kz.olzhas.exceptions.AuthenticationException;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ForbiddenException;
 import kz.olzhas.metrics.GymMetrics;
@@ -9,6 +10,7 @@ import kz.olzhas.util.Validator;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,21 +20,36 @@ public class UserService {
     private static final Logger LOGGER = LoggerFactory.getLogger(UserService.class);
 
     private final UserDao userDao;
-    private final AuthenticationService authenticationService;
+    private final PasswordEncoder passwordEncoder;
     private final GymMetrics metrics;
 
-    public UserService(UserDao userDao, AuthenticationService authenticationService,
-            GymMetrics metrics) {
+    public UserService(UserDao userDao, PasswordEncoder passwordEncoder, GymMetrics metrics) {
         this.userDao = userDao;
-        this.authenticationService = authenticationService;
+        this.passwordEncoder = passwordEncoder;
         this.metrics = metrics;
+    }
+
+    @Transactional(readOnly = true)
+    public User getByUsername(String username) {
+        return userDao.findByUsername(username).orElseThrow(() -> {
+            LOGGER.warn("Authenticated user {} no longer exists", username);
+
+            return new AuthenticationException("User " + username + " does not exist.");
+        });
+    }
+
+    public String hashPassword(String rawPassword) {
+        return passwordEncoder.encode(rawPassword);
     }
 
     public void changePassword(String username, String oldPassword, String newPassword) {
         String password = Validator.requireText(newPassword, "New password");
-        User user = authenticationService.authenticate(username, oldPassword);
-        ensureActive(user);
-        user.changePassword(password);
+        User user = getByUsername(username);
+        if (oldPassword == null || !passwordEncoder.matches(oldPassword, user.getPassword())) {
+            LOGGER.warn("Password change rejected for user {}: old password does not match", username);
+            throw new AuthenticationException("Old password is incorrect.");
+        }
+        user.changePassword(passwordEncoder.encode(password));
         userDao.update(user);
         LOGGER.info("Changed password of user {}", username);
     }

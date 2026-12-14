@@ -1,7 +1,8 @@
 # gym-crm-system
 
 REST API for a gym CRM: trainee and trainer profiles, trainer assignments and trainings.
-Spring Boot 3 + Hibernate 6 on PostgreSQL, with Actuator health checks and Prometheus metrics.
+Spring Boot 3 + Hibernate 6 on PostgreSQL, secured with Spring Security and JWT, with Actuator health checks
+and Prometheus metrics.
 
 ## Run locally
 
@@ -10,6 +11,7 @@ Spring Boot 3 + Hibernate 6 on PostgreSQL, with Actuator health checks and Prome
    ```
    DB_USER=your_user
    DB_PASSWORD=your_password
+   JWT_SECRET=a_random_string_of_at_least_32_characters
    ```
 3. Start the API (port 8080, or set `SERVER_PORT`), either from VS Code (launch config
    "GymCrmApplication (local)") or with:
@@ -31,7 +33,7 @@ Credentials are not in the Dockerfile or the image; Compose passes them to both 
 | [.dockerignore](.dockerignore) | Keeps `.env`, `target/`, `.git`, IDE files and docs out of the build context. |
 | [docker-compose.yml](docker-compose.yml) | Services `db` (PostgreSQL 16, data in volume `gym-db-data`) and `app` (starts once `db` is healthy). |
 | [application-docker.yml](src/main/resources/application-docker.yml) | Container profile: DB connection from `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`; logs to standard output only. |
-| [.env.example](.env.example) | Template for `.env` (`DB_USER`, `DB_PASSWORD`, optional `APP_PORT`). |
+| [.env.example](.env.example) | Template for `.env` (`DB_USER`, `DB_PASSWORD`, `JWT_SECRET`). |
 
 **Build and start**
 ```
@@ -53,8 +55,8 @@ docker exec -it gym-crm-app sh                      # optional shell inside the 
 ```
 curl -X POST http://localhost:8080/api/v1/trainees -H "Content-Type: application/json" \
      -d '{"firstName":"Docker","lastName":"Demo","dateOfBirth":"1995-05-05","address":"Astana"}'
-# -> {"username":"Docker.Demo","password":"<generated>"}
-curl -u Docker.Demo:<generated> http://localhost:8080/api/v1/trainees/Docker.Demo
+# -> {"username":"Docker.Demo","password":"<generated>","token":"<jwt>"}
+curl -H "Authorization: Bearer <jwt>" http://localhost:8080/api/v1/trainees/Docker.Demo
 ```
 To look at the rows directly:
 `docker exec -it gym-crm-db sh -c 'psql -U "$POSTGRES_USER" -d gym_crm -c "select username from gym_crm.app_user"'`
@@ -67,7 +69,8 @@ docker compose stop               # stop both containers (start again with: dock
 docker compose down               # remove the containers and network; data stays in volume gym-db-data
 docker compose down -v            # also delete the database volume (clean start)
 ```
-After any restart, `curl -u ... /api/v1/trainees/Docker.Demo` still returns the stored trainee.
+After any restart, log in again (`POST /api/v1/auth/login`) and `GET /api/v1/trainees/Docker.Demo`
+still returns the stored trainee.
 
 ## Environments
 
@@ -105,19 +108,28 @@ mvn verify
 Runs the unit and integration tests and fails if line coverage drops below 80%.
 The coverage report is written to `target/site/jacoco/index.html`.
 
-## Authentication
+## Security
 
-Every endpoint except registration and password change requires HTTP Basic credentials
-(`Authorization: Basic base64(username:password)`). Users can only access their own
-`{username}` resources. A deactivated user can only call the activation endpoint.
+- **Authentication:** Spring Security protects every endpoint except trainee/trainer registration and login.
+  Requests carry a JWT: `Authorization: Bearer <token>`.
+- **Tokens:** registration and `POST /api/v1/auth/login` return a signed JWT (valid 1 hour, secret from
+  `JWT_SECRET`). Login goes through the Spring Security `AuthenticationManager`.
+- **Passwords:** stored as salted BCrypt hashes. The generated password is returned once, at registration.
+- **Brute force protection:** 3 failed logins block the user for 5 minutes (`429 Too Many Requests`).
+- **Logout:** `POST /api/v1/auth/logout` is handled by the Spring Security logout filter. It revokes the token
+  and returns 204; later requests with that token get 401.
+- **CORS:** allowed origins come from `CORS_ALLOWED_ORIGINS` (default `http://localhost:3000`);
+  methods GET, POST, PUT, PATCH, DELETE, OPTIONS; headers `Authorization`, `Content-Type`, `X-Transaction-Id`.
+- **Authorization:** users can access only their own `{username}` resources and change only their own
+  password. A deactivated user can only call the activation endpoint.
 
 ## Endpoints
 
 | # | Method | Path | Success |
 |---|--------|------|---------|
-| 1 | POST | `/api/v1/trainees` | 201 + username/password |
-| 2 | POST | `/api/v1/trainers` | 201 + username/password |
-| 3 | GET | `/api/v1/auth/login` | 200 |
+| 1 | POST | `/api/v1/trainees` | 201 + username/password/token |
+| 2 | POST | `/api/v1/trainers` | 201 + username/password/token |
+| 3 | POST | `/api/v1/auth/login` | 200 + token (429 if blocked) |
 | 4 | PUT | `/api/v1/auth/password` | 200 |
 | 5 | GET | `/api/v1/trainees/{username}` | 200 + profile |
 | 6 | PUT | `/api/v1/trainees/{username}` | 200 + profile |
@@ -132,9 +144,10 @@ Every endpoint except registration and password change requires HTTP Basic crede
 | 15 | PATCH | `/api/v1/trainees/{username}/status` | 200 (409 if already in that state) |
 | 16 | PATCH | `/api/v1/trainers/{username}/status` | 200 (409 if already in that state) |
 | 17 | GET | `/api/v1/training-types` | 200 + types |
+| 18 | POST | `/api/v1/auth/logout` | 204 |
 
 Errors return `{timestamp, status, error, message, path, transactionId}` with 400, 401, 403, 404,
-405, 409, 415 or 500.
+405, 409, 415, 429 or 500.
 
 ## Logging
 
@@ -142,7 +155,7 @@ Errors return `{timestamp, status, error, message, path, transactionId}` with 40
   `X-Transaction-Id` header). It is on every log line of the request and is returned in the
   `X-Transaction-Id` response header, so it can be passed on to downstream services.
 - **REST call level:** each call logs the endpoint, the request body and the response status and body.
-  Errors are logged at WARN (4xx) or ERROR (5xx). Passwords are masked and the `Authorization`
-  header is never logged.
+  Errors are logged at WARN (4xx) or ERROR (5xx). Passwords and tokens are masked and the
+  `Authorization` header is never logged.
 
 Logs go to the console; outside `local` they are also written to `logs/gym-crm.log`.

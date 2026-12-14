@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 import kz.olzhas.model.Trainer;
+import kz.olzhas.service.Registration;
 import kz.olzhas.service.TrainerService;
 import kz.olzhas.service.TrainingService;
 import kz.olzhas.web.dto.ActiveStatusRequest;
@@ -17,6 +18,7 @@ import kz.olzhas.web.dto.TrainerTrainingResponse;
 import kz.olzhas.web.dto.TrainerUpdateRequest;
 import kz.olzhas.web.mapper.ResponseMapper;
 import kz.olzhas.web.security.AllowInactiveUser;
+import kz.olzhas.web.security.JwtService;
 import kz.olzhas.web.security.PublicEndpoint;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -44,28 +46,33 @@ public class TrainerController {
     private final TrainerService trainerService;
     private final TrainingService trainingService;
     private final ResponseMapper mapper;
+    private final JwtService jwtService;
 
     public TrainerController(TrainerService trainerService, TrainingService trainingService,
-            ResponseMapper mapper) {
+            ResponseMapper mapper, JwtService jwtService) {
         this.trainerService = trainerService;
         this.trainingService = trainingService;
         this.mapper = mapper;
+        this.jwtService = jwtService;
     }
 
     @PostMapping
     @PublicEndpoint
     @Operation(summary = "Register a trainer",
-            description = "Creates an active trainer and returns the generated username and password.")
+            description = "Creates an active trainer and returns the generated username, "
+                    + "password and an access token.")
     @ApiResponse(responseCode = "201", description = "Trainer registered")
     @ApiResponse(responseCode = "409", description = "The person is already registered as a trainee")
     public ResponseEntity<RegistrationResponse> register(
             @Valid @RequestBody TrainerRegistrationRequest request) {
-        Trainer trainer = trainerService.create(
+        Registration<Trainer> registration = trainerService.create(
                 request.firstName(), request.lastName(), request.specializationId());
+        String username = registration.profile().getUsername();
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{username}").buildAndExpand(trainer.getUsername()).toUri();
+                .path("/{username}").buildAndExpand(username).toUri();
 
-        return ResponseEntity.created(location).body(mapper.toRegistration(trainer.getUser()));
+        return ResponseEntity.created(location).body(mapper.toRegistration(
+                username, registration.password(), jwtService.generateToken(username)));
     }
 
     @GetMapping("/{username}")

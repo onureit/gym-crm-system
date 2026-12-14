@@ -23,8 +23,8 @@ import java.util.List;
 @Component
 public class ResponseMapper {
 
-    public RegistrationResponse toRegistration(User user) {
-        return new RegistrationResponse(user.getUsername(), user.getPassword());
+    public RegistrationResponse toRegistration(String username, String password, String token) {
+        return new RegistrationResponse(username, password, token);
     }
 
     public TrainingTypeResponse toTrainingType(TrainingType type) {

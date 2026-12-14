@@ -45,7 +45,6 @@ CREATE TABLE IF NOT EXISTS gym_crm.trainee_trainer (
     PRIMARY KEY (trainee_id, trainer_id)
 );
 
--- Migration for databases created before ON DELETE CASCADE was added (safe to re-run).
 ALTER TABLE gym_crm.training DROP CONSTRAINT IF EXISTS training_trainee_id_fkey;
 ALTER TABLE gym_crm.training
     ADD CONSTRAINT training_trainee_id_fkey
