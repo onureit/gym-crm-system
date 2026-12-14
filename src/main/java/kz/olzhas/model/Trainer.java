@@ -53,7 +53,6 @@ public class Trainer {
         this.specialization = specialization;
     }
 
-    /** Specialization is read-only after registration, so only the name and status change. */
     public void updateProfile(String firstName, String lastName, boolean active) {
         user.rename(firstName, lastName);
         user.setActive(active);

@@ -14,12 +14,6 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/**
- * Transaction-level logging: gives every request a transactionId, stores it in the logging
- * context (MDC) so each log line of the request carries it, and returns it in the
- * X-Transaction-Id response header. A caller may pass its own id in the same request header,
- * and the id can be forwarded to downstream services the same way.
- */
 public class TransactionIdFilter extends OncePerRequestFilter {
     public static final String HEADER = "X-Transaction-Id";
     public static final String MDC_KEY = "transactionId";
@@ -41,7 +35,6 @@ public class TransactionIdFilter extends OncePerRequestFilter {
         }
     }
 
-    /** Reuses a well-formed incoming id; anything else is replaced, so headers cannot inject log content. */
     static String resolveTransactionId(String incoming) {
         if (incoming != null && VALID_ID.matcher(incoming).matches()) {
             return incoming;

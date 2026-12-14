@@ -29,7 +29,6 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import java.time.Instant;
 import java.util.stream.Collectors;
 
-/** Turns every exception into an {@link ErrorResponse} with a matching HTTP status. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
@@ -113,7 +112,6 @@ public class GlobalExceptionHandler {
         return respond(HttpStatus.CONFLICT, e.getMessage(), request);
     }
 
-    /** Last resort: the details stay in the log, the client gets a generic message. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception e, HttpServletRequest request) {
         LOGGER.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), e);

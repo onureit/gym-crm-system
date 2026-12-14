@@ -5,16 +5,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 
 import org.springframework.stereotype.Component;
 
-/**
- * Business metrics, published at /actuator/prometheus:
- * <ul>
- *   <li>gym_registrations_total{role} - trainees and trainers registered</li>
- *   <li>gym_trainings_added_total{training_type} - trainings added</li>
- *   <li>gym_authentication_attempts_total{result} - logins and other credential checks</li>
- *   <li>gym_user_status_changes_total{status} - users activated or deactivated</li>
- * </ul>
- * The counters with fixed tags are registered up front, so they appear with 0 before the first event.
- */
 @Component
 public class GymMetrics {
     public enum Role { TRAINEE, TRAINER }
@@ -46,7 +36,6 @@ public class GymMetrics {
         (role == Role.TRAINEE ? traineeRegistrations : trainerRegistrations).increment();
     }
 
-    /** Tagged by type; the type list is constant, so the number of time series stays small. */
     public void trainingCreated(String trainingType) {
         counter(TRAININGS_ADDED, "Trainings added", "training_type", trainingType).increment();
     }

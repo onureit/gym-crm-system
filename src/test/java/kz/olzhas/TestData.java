@@ -7,7 +7,6 @@ import kz.olzhas.model.TrainingType;
 
 import java.time.LocalDate;
 
-/** Builders for entities used across tests. */
 public final class TestData {
     public static final String PASSWORD = "secret12345";
 

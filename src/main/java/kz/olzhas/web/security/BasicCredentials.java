@@ -5,7 +5,6 @@ import kz.olzhas.exceptions.AuthenticationException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
-/** Username and password taken from an HTTP Basic "Authorization" header. */
 public record BasicCredentials(String username, String password) {
     private static final String PREFIX = "Basic ";
 

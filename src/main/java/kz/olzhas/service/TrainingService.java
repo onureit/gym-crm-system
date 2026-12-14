@@ -16,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Trainings can only be added and searched: there is no update or delete. */
 @Service
 @Transactional
 public class TrainingService {
@@ -35,7 +34,6 @@ public class TrainingService {
         this.metrics = metrics;
     }
 
-    /** The training type is the trainer's specialization, so it is not part of the request. */
     public Training create(String traineeUsername, String trainerUsername, String trainingName,
             LocalDate trainingDate, Integer duration) {
         String name = Validator.requireText(trainingName, "Training name");

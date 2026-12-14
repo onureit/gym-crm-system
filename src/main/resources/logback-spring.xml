@@ -26,12 +26,12 @@
     <logger name="com.zaxxer.hikari" level="WARN"/>
 
     <!-- Levels per environment are set in application-{profile}.yml -->
-    <springProfile name="local,test">
+    <springProfile name="local,test,docker">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
         </root>
     </springProfile>
-    <springProfile name="!local &amp; !test">
+    <springProfile name="!local &amp; !test &amp; !docker">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
             <appender-ref ref="FILE"/>

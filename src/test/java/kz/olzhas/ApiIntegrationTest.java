@@ -25,14 +25,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-/**
- * Runs the whole Spring Boot application (filters, interceptor, actuator, Swagger) on a free port
- * with the "test" profile (in-memory H2 database) and calls it over HTTP.
- * Every test registers its own users, so the tests do not depend on each other.
- */
 @RunWith(SpringRunner.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureObservability // tests disable metrics export by default; this keeps /actuator/prometheus
+@AutoConfigureObservability
 @ActiveProfiles("test")
 public class ApiIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();

@@ -30,7 +30,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class GlobalExceptionHandlerTest {
-    /** Throws the exception named in the path, so every handler can be reached. */
     @RestController
     static class FailingController {
         @GetMapping("/fail/{type}")

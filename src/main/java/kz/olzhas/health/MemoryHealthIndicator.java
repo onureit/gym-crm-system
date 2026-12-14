@@ -11,10 +11,6 @@ import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.MemoryUsage;
 
-/**
- * DOWN when the share of the heap in use goes above gym.health.memory-max-heap-usage, an early
- * warning before the application runs out of memory. Shown as "memory" under /actuator/health.
- */
 @Component("memory")
 public class MemoryHealthIndicator implements HealthIndicator {
     private static final Logger LOGGER = LoggerFactory.getLogger(MemoryHealthIndicator.class);
@@ -36,7 +32,6 @@ public class MemoryHealthIndicator implements HealthIndicator {
     @Override
     public Health health() {
         MemoryUsage heap = memory.getHeapMemoryUsage();
-        // getMax() is -1 when the JVM has no limit; the committed size is the best limit then.
         long limit = heap.getMax() > 0 ? heap.getMax() : heap.getCommitted();
         double usage = (double) heap.getUsed() / limit;
 

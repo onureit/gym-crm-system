@@ -14,7 +14,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-/** Every environment has its own profile file with its own database connection. */
 public class ProfilesTest {
     private static final List<String> ENVIRONMENTS = List.of("local", "dev", "stg", "prod");
 
@@ -50,9 +49,20 @@ public class ProfilesTest {
     }
 
     @Test
+    public void dockerProfileReachesTheDatabaseByServiceNameWithCredentialsFromTheEnvironment() throws IOException {
+        PropertySource<?> docker = load("application-docker.yml");
+        String url = String.valueOf(docker.getProperty("spring.datasource.url"));
+
+        assertTrue(url, url.contains("//db:5432/"));
+        assertTrue(url, !url.contains("localhost"));
+        assertEquals("${DB_USERNAME}", docker.getProperty("spring.datasource.username"));
+        assertEquals("${DB_PASSWORD}", docker.getProperty("spring.datasource.password"));
+    }
+
+    @Test
     public void onlyTheLocalProfileReadsTheEnvFile() throws IOException {
         assertTrue(String.valueOf(load("application-local.yml").getProperty("spring.config.import")).contains(".env"));
-        for (String environment : List.of("dev", "stg", "prod")) {
+        for (String environment : List.of("dev", "stg", "prod", "docker")) {
             assertEquals(null, load("application-" + environment + ".yml").getProperty("spring.config.import"));
         }
     }

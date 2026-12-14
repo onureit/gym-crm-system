@@ -29,7 +29,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Auth, training and training type endpoints. */
 @RunWith(MockitoJUnitRunner.StrictStubs.class)
 public class OtherControllersTest {
     private static final String TRAINING = "{\"traineeUsername\":\"John.Smith\",\"trainerUsername\":\"Jane.Doe\","

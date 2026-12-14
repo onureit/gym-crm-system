@@ -8,7 +8,6 @@ import org.springframework.validation.Validator;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** Adds the authentication check to Spring Boot's MVC setup (no @EnableWebMvc, so Boot's defaults stay). */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
     private final AuthenticationInterceptor authenticationInterceptor;

@@ -20,7 +20,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 
-/** Turns entities into response DTOs, so entities never leave the application through the API. */
 @Component
 public class ResponseMapper {
 
