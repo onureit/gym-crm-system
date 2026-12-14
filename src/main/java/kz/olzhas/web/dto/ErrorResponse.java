@@ -2,6 +2,11 @@ package kz.olzhas.web.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import kz.olzhas.web.filter.TransactionIdFilter;
+
+import org.slf4j.MDC;
+import org.springframework.http.HttpStatus;
+
 import java.time.Instant;
 
 @Schema(description = "Error body returned by every endpoint")
@@ -12,4 +17,9 @@ public record ErrorResponse(
         @Schema(example = "Trainee John.Smith does not exist.") String message,
         @Schema(example = "/api/v1/trainees/John.Smith") String path,
         @Schema(description = "Id to find this request in the logs") String transactionId) {
+
+    public static ErrorResponse of(HttpStatus status, String message, String path) {
+        return new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(), message,
+                path, MDC.get(TransactionIdFilter.MDC_KEY));
+    }
 }

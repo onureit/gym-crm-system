@@ -9,7 +9,6 @@ logs/
 .vscode/
 .idea/
 *.iml
-.claude/
 
 Dockerfile
 .dockerignore

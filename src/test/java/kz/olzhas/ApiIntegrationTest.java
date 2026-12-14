@@ -3,11 +3,13 @@ package kz.olzhas;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import kz.olzhas.dao.UserDao;
 import kz.olzhas.web.filter.TransactionIdFilter;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -18,11 +20,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(SpringRunner.class)
@@ -34,6 +35,8 @@ public class ApiIntegrationTest {
     private static final HttpClient CLIENT = HttpClient.newHttpClient();
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
 
+    @Autowired
+    private UserDao userDao;
     @LocalServerPort
     private int port;
     private String baseUrl;
@@ -74,10 +77,9 @@ public class ApiIntegrationTest {
 
     @Test
     public void traineeAndTrainerWorkTogether() throws Exception {
-        Credentials trainee = register("trainees", "{\"firstName\":\"Ann%s\",\"lastName\":\"Lee\",\"dateOfBirth\":\"1999-01-02\"}");
-        Credentials trainer = register("trainers", "{\"firstName\":\"Bob%s\",\"lastName\":\"Ray\",\"specializationId\":1}");
+        Account trainee = register("trainees", "{\"firstName\":\"Ann%s\",\"lastName\":\"Lee\",\"dateOfBirth\":\"1999-01-02\"}");
+        Account trainer = register("trainers", "{\"firstName\":\"Bob%s\",\"lastName\":\"Ray\",\"specializationId\":1}");
 
-        assertEquals(200, call("GET", "/api/v1/auth/login", null, trainee).statusCode());
         assertEquals(200, call("PUT", "/api/v1/trainees/" + trainee.username + "/trainers",
                 "{\"trainerUsernames\":[\"" + trainer.username + "\"]}", trainee).statusCode());
         assertEquals(200, call("POST", "/api/v1/trainings", "{\"traineeUsername\":\"" + trainee.username
@@ -101,7 +103,7 @@ public class ApiIntegrationTest {
 
     @Test
     public void activationIsNotIdempotentAndBlocksDeactivatedUsers() throws Exception {
-        Credentials trainer = register("trainers", "{\"firstName\":\"Cid%s\",\"lastName\":\"Fox\",\"specializationId\":2}");
+        Account trainer = register("trainers", "{\"firstName\":\"Cid%s\",\"lastName\":\"Fox\",\"specializationId\":2}");
         String status = "/api/v1/trainers/" + trainer.username + "/status";
 
         assertEquals(200, call("PATCH", status, "{\"isActive\":false}", trainer).statusCode());
@@ -113,24 +115,84 @@ public class ApiIntegrationTest {
 
     @Test
     public void securityRulesAreEnforced() throws Exception {
-        Credentials first = register("trainees", "{\"firstName\":\"Dan%s\",\"lastName\":\"Kim\"}");
-        Credentials second = register("trainees", "{\"firstName\":\"Eve%s\",\"lastName\":\"Kim\"}");
-        Credentials wrong = new Credentials(first.username, "wrong-password");
+        Account first = register("trainees", "{\"firstName\":\"Dan%s\",\"lastName\":\"Kim\"}");
+        Account second = register("trainees", "{\"firstName\":\"Eve%s\",\"lastName\":\"Kim\"}");
+        Account forged = new Account(first.username, first.password, "forged.token.value");
 
         assertEquals(401, call("GET", "/api/v1/training-types", null, null).statusCode());
-        assertEquals(401, call("GET", "/api/v1/auth/login", null, wrong).statusCode());
+        assertEquals(401, call("GET", "/api/v1/training-types", null, forged).statusCode());
         assertEquals(403, call("GET", "/api/v1/trainees/" + second.username, null, first).statusCode());
     }
 
     @Test
-    public void passwordCanBeChanged() throws Exception {
-        Credentials user = register("trainees", "{\"firstName\":\"Fay%s\",\"lastName\":\"Ng\"}");
+    public void passwordsAreStoredHashed() throws Exception {
+        Account user = register("trainees", "{\"firstName\":\"Ida%s\",\"lastName\":\"Moss\"}");
 
-        assertEquals(200, call("PUT", "/api/v1/auth/password", "{\"username\":\"" + user.username
-                + "\",\"oldPassword\":\"" + user.password + "\",\"newPassword\":\"brandNew99\"}", null).statusCode());
-        assertEquals(401, call("GET", "/api/v1/auth/login", null, user).statusCode());
-        assertEquals(200, call("GET", "/api/v1/auth/login", null,
-                new Credentials(user.username, "brandNew99")).statusCode());
+        String stored = userDao.findByUsername(user.username).orElseThrow().getPassword();
+
+        assertFalse(stored.contains(user.password));
+        assertTrue(stored.startsWith("$2"));
+    }
+
+    @Test
+    public void loginIssuesAWorkingToken() throws Exception {
+        Account user = register("trainees", "{\"firstName\":\"Jon%s\",\"lastName\":\"Bell\"}");
+
+        HttpResponse<String> response = login(user.username, user.password);
+        JsonNode body = json(response);
+        Account loggedIn = new Account(user.username, user.password, body.get("token").asText());
+
+        assertEquals("Bearer", body.get("tokenType").asText());
+        assertEquals(3600, body.get("expiresIn").asInt());
+        assertEquals(200, call("GET", "/api/v1/trainees/" + user.username, null, loggedIn).statusCode());
+        assertEquals(401, login(user.username, "wrong-password").statusCode());
+    }
+
+    @Test
+    public void threeFailedLoginsBlockTheUser() throws Exception {
+        Account user = register("trainees", "{\"firstName\":\"Kai%s\",\"lastName\":\"Long\"}");
+
+        for (int i = 0; i < 3; i++) {
+            assertEquals(401, login(user.username, "wrong-password").statusCode());
+        }
+        HttpResponse<String> blocked = login(user.username, user.password);
+
+        assertEquals(429, blocked.statusCode());
+        assertTrue(JSON.readTree(blocked.body()).get("message").asText().contains("5 minutes"));
+    }
+
+    @Test
+    public void logoutRevokesTheToken() throws Exception {
+        Account user = register("trainees", "{\"firstName\":\"Lea%s\",\"lastName\":\"Moon\"}");
+        String profile = "/api/v1/trainees/" + user.username;
+
+        assertEquals(200, call("GET", profile, null, user).statusCode());
+        assertEquals(204, call("POST", "/api/v1/auth/logout", null, user).statusCode());
+        assertEquals(401, call("GET", profile, null, user).statusCode());
+        assertEquals(401, call("POST", "/api/v1/auth/logout", null, null).statusCode());
+    }
+
+    @Test
+    public void passwordCanBeChanged() throws Exception {
+        Account user = register("trainees", "{\"firstName\":\"Fay%s\",\"lastName\":\"Ng\"}");
+        String change = "{\"username\":\"" + user.username + "\",\"oldPassword\":\"" + user.password
+                + "\",\"newPassword\":\"brandNew99\"}";
+
+        assertEquals(401, call("PUT", "/api/v1/auth/password", change, null).statusCode());
+        assertEquals(200, call("PUT", "/api/v1/auth/password", change, user).statusCode());
+        assertEquals(401, login(user.username, user.password).statusCode());
+        assertEquals(200, login(user.username, "brandNew99").statusCode());
+    }
+
+    @Test
+    public void corsAllowsOnlyTheConfiguredOrigins() throws Exception {
+        HttpResponse<String> allowed = preflight("http://localhost:3000");
+        HttpResponse<String> rejected = preflight("http://evil.example");
+
+        assertEquals(200, allowed.statusCode());
+        assertEquals("http://localhost:3000",
+                allowed.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+        assertEquals(403, rejected.statusCode());
     }
 
     @Test
@@ -146,7 +208,7 @@ public class ApiIntegrationTest {
 
     @Test
     public void trainingTypesComeFromTheConstantTable() throws Exception {
-        Credentials user = register("trainees", "{\"firstName\":\"Hal%s\",\"lastName\":\"Orr\"}");
+        Account user = register("trainees", "{\"firstName\":\"Hal%s\",\"lastName\":\"Orr\"}");
 
         JsonNode types = json(call("GET", "/api/v1/training-types", null, user));
 
@@ -156,8 +218,10 @@ public class ApiIntegrationTest {
 
     @Test
     public void everyResponseCarriesATransactionIdAndErrorsAreJson() throws Exception {
+        Account user = register("trainees", "{\"firstName\":\"Mia%s\",\"lastName\":\"Nash\"}");
         HttpResponse<String> response = CLIENT.send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/v1/unknown"))
-                .header(TransactionIdFilter.HEADER, "client-tx-1").build(), HttpResponse.BodyHandlers.ofString());
+                .header(TransactionIdFilter.HEADER, "client-tx-1")
+                .header("Authorization", "Bearer " + user.token).build(), HttpResponse.BodyHandlers.ofString());
 
         assertEquals("client-tx-1", response.headers().firstValue(TransactionIdFilter.HEADER).orElseThrow());
         assertEquals(404, response.statusCode());
@@ -172,32 +236,46 @@ public class ApiIntegrationTest {
         JsonNode paths = JSON.readTree(docs.body()).get("paths");
         assertTrue(paths.has("/api/v1/trainees/{username}/unassigned-trainers"));
         assertEquals(0, paths.get("/api/v1/trainees").get("post").get("security").size());
+        assertEquals(0, paths.get("/api/v1/auth/login").get("post").get("security").size());
         assertEquals(200, call("GET", "/swagger-ui/index.html", null, null).statusCode());
     }
 
-    private Credentials register(String role, String bodyTemplate) throws Exception {
+    private Account register(String role, String bodyTemplate) throws Exception {
         HttpResponse<String> response = call("POST", "/api/v1/" + role,
                 String.format(bodyTemplate, SEQUENCE.incrementAndGet()), null);
         assertEquals(response.body(), 201, response.statusCode());
         JsonNode body = JSON.readTree(response.body());
 
-        return new Credentials(body.get("username").asText(), body.get("password").asText());
+        return new Account(body.get("username").asText(), body.get("password").asText(),
+                body.get("token").asText());
     }
 
-    private HttpResponse<String> call(String method, String path, String body, Credentials credentials)
+    private HttpResponse<String> call(String method, String path, String body, Account account)
             throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .method(method, body == null
                         ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(body))
                 .header("Content-Type", "application/json");
-        if (credentials != null) {
-            String token = credentials.username + ":" + credentials.password;
-            request.header("Authorization", "Basic "
-                    + Base64.getEncoder().encodeToString(token.getBytes(StandardCharsets.UTF_8)));
+        if (account != null) {
+            request.header("Authorization", "Bearer " + account.token);
         }
 
         return CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> login(String username, String password) throws Exception {
+        return call("POST", "/api/v1/auth/login",
+                "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}", null);
+    }
+
+    private HttpResponse<String> preflight(String origin) throws Exception {
+        return CLIENT.send(HttpRequest.newBuilder(URI.create(baseUrl + "/api/v1/training-types"))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .header("Origin", origin)
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "Authorization")
+                .build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static JsonNode json(HttpResponse<String> response) throws Exception {
@@ -206,6 +284,6 @@ public class ApiIntegrationTest {
         return JSON.readTree(response.body());
     }
 
-    private record Credentials(String username, String password) {
+    private record Account(String username, String password, String token) {
     }
 }

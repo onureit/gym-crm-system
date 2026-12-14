@@ -41,7 +41,8 @@ public class TraineeService {
         this.metrics = metrics;
     }
 
-    public Trainee create(String firstName, String lastName, LocalDate dateOfBirth, String address) {
+    public Registration<Trainee> create(String firstName, String lastName, LocalDate dateOfBirth,
+            String address) {
         String first = Validator.requireText(firstName, "First name");
         String last = Validator.requireText(lastName, "Last name");
         Validator.requireNotInFuture(dateOfBirth, "Date of birth");
@@ -53,13 +54,14 @@ public class TraineeService {
         }
 
         Trainee trainee = new Trainee(first, last, true, dateOfBirth, address);
-        trainee.assignCredentials(
-                userRegistry.generateUsername(first, last), userRegistry.generatePassword());
+        String password = userRegistry.generatePassword();
+        trainee.assignCredentials(userRegistry.generateUsername(first, last),
+                userService.hashPassword(password));
         Trainee created = traineeDao.create(trainee);
         metrics.userRegistered(GymMetrics.Role.TRAINEE);
         LOGGER.info("Created trainee with username: {}", created.getUsername());
 
-        return created;
+        return new Registration<>(created, password);
     }
 
     @Transactional(readOnly = true)

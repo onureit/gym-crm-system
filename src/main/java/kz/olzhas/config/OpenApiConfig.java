@@ -18,11 +18,12 @@ import java.util.List;
 @OpenAPIDefinition(
         info = @Info(title = "Gym CRM API", version = "v1",
                 description = "Trainee and trainer profiles, trainer assignments and trainings. "
-                        + "Every endpoint except registration and password change needs HTTP Basic credentials."),
-        security = @SecurityRequirement(name = OpenApiConfig.BASIC_AUTH))
-@SecurityScheme(name = OpenApiConfig.BASIC_AUTH, type = SecuritySchemeType.HTTP, scheme = "basic")
+                        + "Every endpoint except registration and login needs a JWT Bearer token."),
+        security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH))
+@SecurityScheme(name = OpenApiConfig.BEARER_AUTH, type = SecuritySchemeType.HTTP, scheme = "bearer",
+        bearerFormat = "JWT")
 public class OpenApiConfig {
-    public static final String BASIC_AUTH = "basicAuth";
+    public static final String BEARER_AUTH = "bearerAuth";
 
     @Bean
     public OperationCustomizer publicEndpointCustomizer() {

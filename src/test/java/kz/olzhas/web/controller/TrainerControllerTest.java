@@ -5,8 +5,10 @@ import kz.olzhas.TestTypes;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.service.TrainerService;
+import kz.olzhas.service.Registration;
 import kz.olzhas.service.TrainingService;
 import kz.olzhas.web.mapper.ResponseMapper;
+import kz.olzhas.web.security.JwtService;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -37,27 +39,32 @@ public class TrainerControllerTest {
 
     @Mock private TrainerService trainerService;
     @Mock private TrainingService trainingService;
+    @Mock private JwtService jwtService;
     private MockMvc mvc;
     private Trainer trainer;
     private Trainee trainee;
 
     @Before
     public void setUp() {
-        mvc = MockMvcFactory.standalone(new TrainerController(trainerService, trainingService, new ResponseMapper()));
+        mvc = MockMvcFactory.standalone(new TrainerController(trainerService, trainingService,
+                new ResponseMapper(), jwtService));
         trainer = TestData.trainer("Jane", "Doe", TestTypes.YOGA);
         trainee = TestData.trainee("John", "Smith");
     }
 
     @Test
     public void registerReturnsCreatedWithTheGeneratedCredentials() throws Exception {
-        when(trainerService.create("Jane", "Doe", 1L)).thenReturn(trainer);
+        when(trainerService.create("Jane", "Doe", 1L))
+                .thenReturn(new Registration<>(trainer, TestData.PASSWORD));
+        when(jwtService.generateToken("Jane.Doe")).thenReturn("token");
 
         mvc.perform(post("/api/v1/trainers").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"specializationId\":1}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", endsWith(URL)))
                 .andExpect(jsonPath("$.username").value("Jane.Doe"))
-                .andExpect(jsonPath("$.password").value(TestData.PASSWORD));
+                .andExpect(jsonPath("$.password").value(TestData.PASSWORD))
+                .andExpect(jsonPath("$.token").value("token"));
     }
 
     @Test

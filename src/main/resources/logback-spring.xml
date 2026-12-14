@@ -1,5 +1,4 @@
 <configuration>
-    <!-- Every line carries the transactionId of the request it belongs to (see TransactionIdFilter). -->
     <property name="PATTERN"
               value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [txId=%X{transactionId:-none}] %logger{36} - %msg%n"/>
 
@@ -25,7 +24,6 @@
     <logger name="org.hibernate" level="WARN"/>
     <logger name="com.zaxxer.hikari" level="WARN"/>
 
-    <!-- Levels per environment are set in application-{profile}.yml -->
     <springProfile name="local,test,docker">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>

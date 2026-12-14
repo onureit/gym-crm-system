@@ -1,4 +1,3 @@
-# Developer machine: local PostgreSQL, credentials from the .env file in the project root.
 spring:
   config:
     import: optional:file:.env[.properties]

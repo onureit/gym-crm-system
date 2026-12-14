@@ -6,13 +6,12 @@ import kz.olzhas.exceptions.AuthenticationException;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ForbiddenException;
 import kz.olzhas.exceptions.ResourceNotFoundException;
+import kz.olzhas.exceptions.UserBlockedException;
 import kz.olzhas.exceptions.ValidationException;
 import kz.olzhas.web.dto.ErrorResponse;
-import kz.olzhas.web.filter.TransactionIdFilter;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -26,7 +25,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import java.time.Instant;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
@@ -74,6 +72,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleAuthentication(AuthenticationException e,
             HttpServletRequest request) {
         return respond(HttpStatus.UNAUTHORIZED, e.getMessage(), request);
+    }
+
+    @ExceptionHandler(UserBlockedException.class)
+    public ResponseEntity<ErrorResponse> handleBlocked(UserBlockedException e,
+            HttpServletRequest request) {
+        return respond(HttpStatus.TOO_MANY_REQUESTS, e.getMessage(), request);
     }
 
     @ExceptionHandler(ForbiddenException.class)
@@ -125,10 +129,8 @@ public class GlobalExceptionHandler {
             LOGGER.warn("{} {} failed with {}: {}", request.getMethod(), request.getRequestURI(),
                     status.value(), message);
         }
-        ErrorResponse body = new ErrorResponse(Instant.now(), status.value(),
-                status.getReasonPhrase(), message, request.getRequestURI(),
-                MDC.get(TransactionIdFilter.MDC_KEY));
 
-        return ResponseEntity.status(status).body(body);
+        return ResponseEntity.status(status)
+                .body(ErrorResponse.of(status, message, request.getRequestURI()));
     }
 }

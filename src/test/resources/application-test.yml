@@ -1,4 +1,3 @@
-# Tests: in-memory H2 in PostgreSQL mode, so the real schem.sql and training-types.sql run unchanged.
 spring:
   datasource:
     url: jdbc:h2:mem:gym-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
@@ -8,3 +7,8 @@ spring:
 info:
   application:
     environment: test
+
+gym:
+  security:
+    jwt:
+      secret: test-only-secret-key-with-at-least-32-bytes

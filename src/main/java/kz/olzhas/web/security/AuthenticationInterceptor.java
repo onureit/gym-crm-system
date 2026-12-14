@@ -3,14 +3,16 @@ package kz.olzhas.web.security;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import kz.olzhas.exceptions.AuthenticationException;
 import kz.olzhas.exceptions.ForbiddenException;
 import kz.olzhas.model.User;
-import kz.olzhas.service.AuthenticationService;
 import kz.olzhas.service.UserService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -23,12 +25,9 @@ public class AuthenticationInterceptor implements HandlerInterceptor {
     public static final String AUTHENTICATED_USERNAME = "authenticatedUsername";
     private static final Logger LOGGER = LoggerFactory.getLogger(AuthenticationInterceptor.class);
 
-    private final AuthenticationService authenticationService;
     private final UserService userService;
 
-    public AuthenticationInterceptor(AuthenticationService authenticationService,
-            UserService userService) {
-        this.authenticationService = authenticationService;
+    public AuthenticationInterceptor(UserService userService) {
         this.userService = userService;
     }
 
@@ -39,9 +38,11 @@ public class AuthenticationInterceptor implements HandlerInterceptor {
                 || method.hasMethodAnnotation(PublicEndpoint.class)) {
             return true;
         }
-        BasicCredentials credentials =
-                BasicCredentials.parse(request.getHeader(HttpHeaders.AUTHORIZATION));
-        User user = authenticationService.authenticate(credentials.username(), credentials.password());
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
+            throw new AuthenticationException(SecurityErrorHandler.AUTHENTICATION_REQUIRED);
+        }
+        User user = userService.getByUsername(authentication.getName());
         if (!method.hasMethodAnnotation(AllowInactiveUser.class)) {
             userService.ensureActive(user);
         }

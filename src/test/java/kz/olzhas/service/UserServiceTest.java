@@ -14,9 +14,13 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.never;
@@ -27,52 +31,75 @@ import static org.mockito.Mockito.when;
 @RunWith(MockitoJUnitRunner.StrictStubs.class)
 public class UserServiceTest {
     @Mock private UserDao userDao;
-    @Mock private AuthenticationService authenticationService;
+    @Mock private PasswordEncoder passwordEncoder;
     @Mock private GymMetrics metrics;
     private UserService service;
     private User user;
 
     @Before
     public void setUp() {
-        service = new UserService(userDao, authenticationService, metrics);
+        service = new UserService(userDao, passwordEncoder, metrics);
         user = TestData.trainee("John", "Smith").getUser();
     }
 
     @Test
-    public void changePasswordStoresTheNewPassword() {
-        when(authenticationService.authenticate("John.Smith", TestData.PASSWORD)).thenReturn(user);
+    public void getByUsernameReturnsTheUser() {
+        when(userDao.findByUsername("John.Smith")).thenReturn(Optional.of(user));
+
+        assertSame(user, service.getByUsername("John.Smith"));
+    }
+
+    @Test
+    public void getByUsernameRejectsAnUnknownUser() {
+        when(userDao.findByUsername("Nobody")).thenReturn(Optional.empty());
+
+        assertThrows(AuthenticationException.class, () -> service.getByUsername("Nobody"));
+    }
+
+    @Test
+    public void hashPasswordUsesTheEncoder() {
+        when(passwordEncoder.encode("raw")).thenReturn("hashed");
+
+        assertEquals("hashed", service.hashPassword("raw"));
+    }
+
+    @Test
+    public void changePasswordStoresTheNewPasswordHashed() {
+        when(userDao.findByUsername("John.Smith")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(TestData.PASSWORD, TestData.PASSWORD)).thenReturn(true);
+        when(passwordEncoder.encode("newPass123")).thenReturn("hashed");
 
         service.changePassword("John.Smith", TestData.PASSWORD, "newPass123");
 
-        assertEquals("newPass123", user.getPassword());
+        assertEquals("hashed", user.getPassword());
         verify(userDao).update(user);
     }
 
     @Test
     public void changePasswordRequiresTheOldPassword() {
-        when(authenticationService.authenticate("John.Smith", "wrong"))
-                .thenThrow(new AuthenticationException("Invalid username or password."));
+        when(userDao.findByUsername("John.Smith")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("wrong", TestData.PASSWORD)).thenReturn(false);
+
+        AuthenticationException e = assertThrows(AuthenticationException.class,
+                () -> service.changePassword("John.Smith", "wrong", "newPass123"));
+        assertEquals("Old password is incorrect.", e.getMessage());
+        verify(userDao, never()).update(user);
+    }
+
+    @Test
+    public void changePasswordRejectsAMissingOldPassword() {
+        when(userDao.findByUsername("John.Smith")).thenReturn(Optional.of(user));
 
         assertThrows(AuthenticationException.class,
-                () -> service.changePassword("John.Smith", "wrong", "newPass123"));
-        verifyNoInteractions(userDao);
+                () -> service.changePassword("John.Smith", null, "newPass123"));
+        verifyNoInteractions(passwordEncoder);
     }
 
     @Test
-    public void changePasswordRejectsABlankPasswordBeforeAuthenticating() {
+    public void changePasswordRejectsABlankPasswordBeforeLookingUpTheUser() {
         assertThrows(ValidationException.class,
                 () -> service.changePassword("John.Smith", TestData.PASSWORD, " "));
-        verifyNoInteractions(authenticationService, userDao);
-    }
-
-    @Test
-    public void changePasswordIsForbiddenForDeactivatedUsers() {
-        user.setActive(false);
-        when(authenticationService.authenticate("John.Smith", TestData.PASSWORD)).thenReturn(user);
-
-        assertThrows(ForbiddenException.class,
-                () -> service.changePassword("John.Smith", TestData.PASSWORD, "newPass123"));
-        verify(userDao, never()).update(user);
+        verifyNoInteractions(userDao, passwordEncoder);
     }
 
     @Test
