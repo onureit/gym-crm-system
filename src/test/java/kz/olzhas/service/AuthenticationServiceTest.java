@@ -3,6 +3,7 @@ package kz.olzhas.service;
 import kz.olzhas.TestData;
 import kz.olzhas.dao.UserDao;
 import kz.olzhas.exceptions.AuthenticationException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.User;
 
 import org.junit.Before;
@@ -16,18 +17,20 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.StrictStubs.class)
 public class AuthenticationServiceTest {
     @Mock private UserDao userDao;
+    @Mock private GymMetrics metrics;
     private AuthenticationService service;
     private User user;
 
     @Before
     public void setUp() {
-        service = new AuthenticationService(userDao);
+        service = new AuthenticationService(userDao, metrics);
         user = TestData.trainee("John", "Smith").getUser();
     }
 
@@ -36,6 +39,7 @@ public class AuthenticationServiceTest {
         when(userDao.findByUsername("John.Smith")).thenReturn(Optional.of(user));
 
         assertSame(user, service.authenticate("John.Smith", TestData.PASSWORD));
+        verify(metrics).authenticationAttempt(true);
     }
 
     @Test
@@ -45,6 +49,7 @@ public class AuthenticationServiceTest {
         AuthenticationException e = assertThrows(AuthenticationException.class,
                 () -> service.authenticate("John.Smith", "wrong"));
         assertEquals("Invalid username or password.", e.getMessage());
+        verify(metrics).authenticationAttempt(false);
     }
 
     @Test

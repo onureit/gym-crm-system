@@ -2,6 +2,7 @@ package kz.olzhas.service;
 
 import kz.olzhas.dao.TrainingDao;
 import kz.olzhas.exceptions.ConflictException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
@@ -24,12 +25,14 @@ public class TrainingService {
     private final TrainingDao trainingDao;
     private final TraineeService traineeService;
     private final TrainerService trainerService;
+    private final GymMetrics metrics;
 
     public TrainingService(TrainingDao trainingDao, TraineeService traineeService,
-            TrainerService trainerService) {
+            TrainerService trainerService, GymMetrics metrics) {
         this.trainingDao = trainingDao;
         this.traineeService = traineeService;
         this.trainerService = trainerService;
+        this.metrics = metrics;
     }
 
     /** The training type is the trainer's specialization, so it is not part of the request. */
@@ -52,6 +55,7 @@ public class TrainingService {
         Training training = new Training(
                 null, trainee, trainer, name, trainer.getSpecialization(), date, minutes);
         Training created = trainingDao.create(training);
+        metrics.trainingCreated(trainer.getSpecialization().getName());
         LOGGER.info("Created training '{}' for trainee {} with trainer {}",
                 name, traineeUsername, trainerUsername);
 

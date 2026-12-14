@@ -6,6 +6,7 @@ import kz.olzhas.dao.TrainingDao;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.exceptions.ValidationException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
@@ -23,6 +24,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -33,13 +35,14 @@ public class TrainingServiceTest {
     @Mock private TrainingDao trainingDao;
     @Mock private TraineeService traineeService;
     @Mock private TrainerService trainerService;
+    @Mock private GymMetrics metrics;
     private TrainingService service;
     private Trainee trainee;
     private Trainer trainer;
 
     @Before
     public void setUp() {
-        service = new TrainingService(trainingDao, traineeService, trainerService);
+        service = new TrainingService(trainingDao, traineeService, trainerService, metrics);
         trainee = TestData.trainee("John", "Smith");
         trainer = TestData.trainer("Jane", "Doe", TestTypes.LIFTING);
     }
@@ -57,6 +60,7 @@ public class TrainingServiceTest {
         assertEquals("Heavy day", created.getTrainingName());
         assertEquals(DATE, created.getTrainingDate());
         assertEquals(Integer.valueOf(90), created.getTrainingDuration());
+        verify(metrics).trainingCreated("LIFTING");
     }
 
     @Test

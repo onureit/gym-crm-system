@@ -2,6 +2,7 @@ package kz.olzhas.service;
 
 import kz.olzhas.dao.UserDao;
 import kz.olzhas.exceptions.AuthenticationException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.User;
 
 import org.slf4j.Logger;
@@ -20,9 +21,11 @@ public class AuthenticationService {
     private static final String INVALID_CREDENTIALS = "Invalid username or password.";
 
     private final UserDao userDao;
+    private final GymMetrics metrics;
 
-    public AuthenticationService(UserDao userDao) {
+    public AuthenticationService(UserDao userDao, GymMetrics metrics) {
         this.userDao = userDao;
+        this.metrics = metrics;
     }
 
     public User authenticate(String username, String password) {
@@ -32,6 +35,7 @@ public class AuthenticationService {
         User user = userDao.findByUsername(username)
                 .filter(found -> passwordMatches(found.getPassword(), password))
                 .orElseThrow(() -> fail(username));
+        metrics.authenticationAttempt(true);
         LOGGER.debug("User {} authenticated", username);
 
         return user;
@@ -43,7 +47,8 @@ public class AuthenticationService {
                 expected.getBytes(StandardCharsets.UTF_8), actual.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static AuthenticationException fail(String username) {
+    private AuthenticationException fail(String username) {
+        metrics.authenticationAttempt(false);
         LOGGER.warn("Authentication failed for username: {}", username);
 
         return new AuthenticationException(INVALID_CREDENTIALS);

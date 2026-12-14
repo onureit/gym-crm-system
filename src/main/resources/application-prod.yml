@@ -1,0 +1,34 @@
+# Production: every connection setting must be provided by the environment (no defaults), the
+# schema is managed outside the application, and Swagger and health details are not exposed.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 30
+      connection-timeout: 10000
+  sql:
+    init:
+      mode: never
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  endpoint:
+    health:
+      show-details: never
+      show-components: always
+
+info:
+  application:
+    environment: prod
+
+logging:
+  level:
+    root: WARN
+    kz.olzhas: INFO

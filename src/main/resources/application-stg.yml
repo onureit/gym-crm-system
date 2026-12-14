@@ -1,0 +1,19 @@
+# Staging: production-like. The schema is managed outside the application, so no scripts run on start.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://stg-db.gym.internal:5432/gym_crm_stg}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 20
+  sql:
+    init:
+      mode: never
+
+info:
+  application:
+    environment: stg
+
+logging:
+  level:
+    kz.olzhas: INFO

@@ -4,6 +4,7 @@ import kz.olzhas.dao.TraineeDao;
 import kz.olzhas.dao.TrainerDao;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ResourceNotFoundException;
+import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.util.UserRegistry;
@@ -33,13 +34,15 @@ public class TraineeService {
     private final TrainerDao trainerDao;
     private final UserService userService;
     private final UserRegistry userRegistry;
+    private final GymMetrics metrics;
 
     public TraineeService(TraineeDao traineeDao, TrainerDao trainerDao, UserService userService,
-            UserRegistry userRegistry) {
+            UserRegistry userRegistry, GymMetrics metrics) {
         this.traineeDao = traineeDao;
         this.trainerDao = trainerDao;
         this.userService = userService;
         this.userRegistry = userRegistry;
+        this.metrics = metrics;
     }
 
     public Trainee create(String firstName, String lastName, LocalDate dateOfBirth, String address) {
@@ -57,6 +60,7 @@ public class TraineeService {
         trainee.assignCredentials(
                 userRegistry.generateUsername(first, last), userRegistry.generatePassword());
         Trainee created = traineeDao.create(trainee);
+        metrics.userRegistered(GymMetrics.Role.TRAINEE);
         LOGGER.info("Created trainee with username: {}", created.getUsername());
 
         return created;
