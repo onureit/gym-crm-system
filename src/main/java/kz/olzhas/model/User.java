@@ -70,8 +70,8 @@ public class User {
         this.lastName = lastName;
     }
 
-    public void toggleActive() {
-        this.active = !this.active;
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     public Long getId() {

@@ -35,11 +35,25 @@ public class TraineeDaoJpa implements TraineeDao {
 
     @Override
     public Optional<Trainee> findByUsername(String username) {
-        String query = "SELECT t FROM Trainee t JOIN FETCH t.user u WHERE u.username = :username";
+        String query = "SELECT t FROM Trainee t JOIN FETCH t.user u "
+                + "LEFT JOIN FETCH t.trainers tr LEFT JOIN FETCH tr.user "
+                + "WHERE u.username = :username";
 
         return entityManager.createQuery(query, Trainee.class)
                 .setParameter("username", username)
                 .getResultStream()
                 .findFirst();
+    }
+
+    @Override
+    public boolean existsByFullName(String firstName, String lastName) {
+        String query = "SELECT COUNT(t) FROM Trainee t "
+                + "WHERE LOWER(t.user.firstName) = LOWER(:firstName) "
+                + "AND LOWER(t.user.lastName) = LOWER(:lastName)";
+
+        return entityManager.createQuery(query, Long.class)
+                .setParameter("firstName", firstName)
+                .setParameter("lastName", lastName)
+                .getSingleResult() > 0;
     }
 }

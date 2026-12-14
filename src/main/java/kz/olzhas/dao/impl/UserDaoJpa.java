@@ -1,11 +1,14 @@
 package kz.olzhas.dao.impl;
 
+import java.util.Optional;
+
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import org.springframework.stereotype.Repository;
 
 import kz.olzhas.dao.UserDao;
+import kz.olzhas.model.User;
 
 @Repository
 public class UserDaoJpa implements UserDao {
@@ -20,5 +23,18 @@ public class UserDaoJpa implements UserDao {
                 .getSingleResult();
 
         return count > 0;
+    }
+
+    @Override
+    public Optional<User> findByUsername(String username) {
+        return entityManager.createQuery("SELECT u FROM User u WHERE u.username = :username", User.class)
+                .setParameter("username", username)
+                .getResultStream()
+                .findFirst();
+    }
+
+    @Override
+    public User update(User user) {
+        return entityManager.merge(user);
     }
 }

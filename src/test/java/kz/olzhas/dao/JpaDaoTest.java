@@ -10,6 +10,7 @@ import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
 import kz.olzhas.model.TrainingType;
+import kz.olzhas.model.User;
 
 import org.junit.After;
 import org.junit.Before;
@@ -127,10 +128,45 @@ public class JpaDaoTest {
     }
 
     @Test
-    public void trainingTypeIsFoundIgnoringCase() {
+    public void userDaoFindsAndUpdatesUsers() {
         tx.executeWithoutResult(status -> {
-            assertEquals("YOGA", trainingTypeDao.findByName("yoga").orElseThrow().getName());
-            assertTrue(trainingTypeDao.findByName("JUDO").isEmpty());
+            User jane = userDao.findByUsername("Jane.Doe").orElseThrow();
+            jane.setActive(false);
+            userDao.update(jane);
+            assertTrue(userDao.findByUsername("Nobody").isEmpty());
+        });
+
+        tx.executeWithoutResult(status ->
+                assertFalse(userDao.findByUsername("Jane.Doe").orElseThrow().isActive()));
+    }
+
+    @Test
+    public void trainingTypesAreReadById() {
+        tx.executeWithoutResult(status -> {
+            List<TrainingType> types = trainingTypeDao.findAll();
+            assertEquals(List.of("YOGA", "LIFTING"), types.stream().map(TrainingType::getName).toList());
+            assertEquals("YOGA", trainingTypeDao.findById(types.get(0).getId()).orElseThrow().getName());
+            assertTrue(trainingTypeDao.findById(999L).isEmpty());
+        });
+    }
+
+    @Test
+    public void profilesLoadTheirAssignments() {
+        tx.executeWithoutResult(status -> {
+            assertEquals("Jane.Doe", traineeDao.findByUsername("John.Smith").orElseThrow()
+                    .getTrainers().iterator().next().getUsername());
+            assertEquals("John.Smith", trainerDao.findByUsername("Jane.Doe").orElseThrow()
+                    .getTrainees().iterator().next().getUsername());
+        });
+    }
+
+    @Test
+    public void existsByFullNameIgnoresCase() {
+        tx.executeWithoutResult(status -> {
+            assertTrue(traineeDao.existsByFullName("john", "SMITH"));
+            assertFalse(traineeDao.existsByFullName("Jane", "Doe"));
+            assertTrue(trainerDao.existsByFullName("Jane", "Doe"));
+            assertFalse(trainerDao.existsByFullName("John", "Smith"));
         });
     }
 
@@ -138,7 +174,7 @@ public class JpaDaoTest {
     public void updateSavesChanges() {
         tx.executeWithoutResult(status -> {
             Trainee john = traineeDao.findByUsername("John.Smith").orElseThrow();
-            john.toggleActive();
+            john.getUser().setActive(false);
             john.changePassword("newPass123");
             traineeDao.update(john);
         });
@@ -158,8 +194,10 @@ public class JpaDaoTest {
             assertEquals(1, traineeTrainings(null, LocalDate.of(2026, 1, 31), null, null).size());
             assertEquals("Morning yoga",
                     traineeTrainings(null, null, "Jane", null).get(0).getTrainingName());
+            assertEquals("Morning yoga",
+                    traineeTrainings(null, null, "jane doe", null).get(0).getTrainingName());
             assertEquals("Heavy day",
-                    traineeTrainings(null, null, null, "LIFTING").get(0).getTrainingName());
+                    traineeTrainings(null, null, null, "lifting").get(0).getTrainingName());
             assertTrue(traineeTrainings(null, null, "Jane", "LIFTING").isEmpty());
         });
     }
@@ -176,12 +214,21 @@ public class JpaDaoTest {
     }
 
     @Test
-    public void findsTrainersNotAssignedToTrainee() {
+    public void findsActiveTrainersNotAssignedToTrainee() {
         tx.executeWithoutResult(status -> {
-            List<Trainer> trainers = trainerDao.findNotAssignedToTrainee("John.Smith");
+            List<Trainer> trainers = trainerDao.findActiveNotAssignedToTrainee("John.Smith");
             assertEquals(1, trainers.size());
             assertEquals("Mike.Ross", trainers.get(0).getUsername());
         });
+    }
+
+    @Test
+    public void inactiveTrainersAreNotOffered() {
+        tx.executeWithoutResult(status ->
+                trainerDao.findByUsername("Mike.Ross").orElseThrow().getUser().setActive(false));
+
+        tx.executeWithoutResult(status ->
+                assertTrue(trainerDao.findActiveNotAssignedToTrainee("John.Smith").isEmpty()));
     }
 
     @Test
@@ -194,7 +241,7 @@ public class JpaDaoTest {
             assertFalse(userDao.existsByUsername("John.Smith"));
             assertTrue(trainingDao.findTrainerTrainings("Jane.Doe", null, null, null).isEmpty());
             assertTrue(trainerDao.findByUsername("Jane.Doe").isPresent());
-            assertEquals(2, trainerDao.findNotAssignedToTrainee("John.Smith").size());
+            assertEquals(2, trainerDao.findActiveNotAssignedToTrainee("John.Smith").size());
         });
     }
 

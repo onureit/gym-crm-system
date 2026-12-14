@@ -5,38 +5,53 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import kz.olzhas.dao.TraineeDao;
 import kz.olzhas.dao.TrainerDao;
-import kz.olzhas.dao.TrainingTypeDao;
-import kz.olzhas.exceptions.ValidationException;
+import kz.olzhas.exceptions.ConflictException;
+import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.model.TrainingType;
 import kz.olzhas.util.UserRegistry;
 import kz.olzhas.util.Validator;
 
+/**
+ * Trainer use cases. Authentication happens before these methods are called (see the web layer),
+ * so they work with an already verified username.
+ */
 @Service
 @Transactional
 public class TrainerService {
     private static final Logger LOGGER = LoggerFactory.getLogger(TrainerService.class);
 
     private final TrainerDao trainerDao;
-    private final TrainingTypeDao trainingTypeDao;
-    private final AuthenticationService authenticationService;
+    private final TraineeDao traineeDao;
+    private final TrainingTypeService trainingTypeService;
+    private final UserService userService;
     private final UserRegistry userRegistry;
 
-    public TrainerService(TrainerDao trainerDao, TrainingTypeDao trainingTypeDao,
-            AuthenticationService authenticationService, UserRegistry userRegistry) {
+    public TrainerService(TrainerDao trainerDao, TraineeDao traineeDao,
+            TrainingTypeService trainingTypeService, UserService userService,
+            UserRegistry userRegistry) {
         this.trainerDao = trainerDao;
-        this.trainingTypeDao = trainingTypeDao;
-        this.authenticationService = authenticationService;
+        this.traineeDao = traineeDao;
+        this.trainingTypeService = trainingTypeService;
+        this.userService = userService;
         this.userRegistry = userRegistry;
     }
 
-    public Trainer create(String firstName, String lastName, String specialization) {
+    public Trainer create(String firstName, String lastName, Long specializationId) {
         String first = Validator.requireText(firstName, "First name");
         String last = Validator.requireText(lastName, "Last name");
-        TrainingType type = findType(Validator.requireText(specialization, "Specialization"));
+        TrainingType specialization = trainingTypeService.getById(
+                Validator.requireNotNull(specializationId, "Specialization"));
+        if (traineeDao.existsByFullName(first, last)) {
+            LOGGER.warn("Rejected trainer registration: {} {} is already registered as a trainee",
+                    first, last);
+            throw new ConflictException(
+                    first + " " + last + " is already registered as a trainee.");
+        }
 
-        Trainer trainer = new Trainer(first, last, true, type);
+        Trainer trainer = new Trainer(first, last, true, specialization);
         trainer.assignCredentials(
                 userRegistry.generateUsername(first, last), userRegistry.generatePassword());
         Trainer created = trainerDao.create(trainer);
@@ -46,48 +61,27 @@ public class TrainerService {
     }
 
     @Transactional(readOnly = true)
-    public boolean matchCredentials(String username, String password) {
-        return authenticationService.matchTrainer(username, password);
+    public Trainer getByUsername(String username) {
+        return trainerDao.findByUsername(username).orElseThrow(() -> {
+            LOGGER.warn("Trainer {} does not exist", username);
+
+            return new ResourceNotFoundException("Trainer " + username + " does not exist.");
+        });
     }
 
-    @Transactional(readOnly = true)
-    public Trainer findByUsername(String username, String password) {
-        return authenticationService.authenticateTrainer(username, password);
-    }
+    public Trainer update(String username, String firstName, String lastName, boolean active) {
+        String first = Validator.requireText(firstName, "First name");
+        String last = Validator.requireText(lastName, "Last name");
 
-    public void changePassword(String username, String password, String newPassword) {
-        Trainer trainer = authenticationService.authenticateTrainer(username, password);
-        trainer.changePassword(Validator.requireText(newPassword, "New password"));
-        trainerDao.update(trainer);
-        LOGGER.info("Changed password of trainer: {}", username);
-    }
-
-    public Trainer update(String username, String password, String firstName, String lastName,
-            String specialization) {
-        Trainer trainer = authenticationService.authenticateTrainer(username, password);
-        trainer.updateProfile(Validator.requireText(firstName, "First name"),
-                Validator.requireText(lastName, "Last name"),
-                findType(Validator.requireText(specialization, "Specialization")));
+        Trainer trainer = getByUsername(username);
+        trainer.updateProfile(first, last, active);
         Trainer updated = trainerDao.update(trainer);
-        LOGGER.info("Updated trainer: {}", username);
+        LOGGER.info("Updated trainer profile: {}", username);
 
         return updated;
     }
 
-    public boolean toggleActive(String username, String password) {
-        Trainer trainer = authenticationService.authenticateTrainer(username, password);
-        trainer.toggleActive();
-        trainerDao.update(trainer);
-        LOGGER.info("Trainer {} is now {}", username, trainer.isActive() ? "active" : "inactive");
-
-        return trainer.isActive();
-    }
-
-    private TrainingType findType(String name) {
-        return trainingTypeDao.findByName(name).orElseThrow(() -> {
-            LOGGER.warn("Unknown specialization: {}", name);
-
-            return new ValidationException("Unknown specialization: " + name);
-        });
+    public void changeActiveStatus(String username, boolean active) {
+        userService.changeActiveStatus(getByUsername(username).getUser(), active);
     }
 }

@@ -38,13 +38,10 @@ public class TrainingDaoJpa implements TrainingDao {
         Map<String, Object> params = new HashMap<>();
         params.put("username", traineeUsername);
         addDateFilters(query, params, fromDate, toDate);
-        if (trainerName != null && !trainerName.isBlank()) {
-            query.append(" AND tru.firstName = :trainerName");
-            params.put("trainerName", trainerName);
-        }
+        addNameFilter(query, params, "tru", trainerName);
         if (trainingType != null && !trainingType.isBlank()) {
-            query.append(" AND tt.name = :trainingType");
-            params.put("trainingType", trainingType);
+            query.append(" AND LOWER(tt.name) = :trainingType");
+            params.put("trainingType", trainingType.trim().toLowerCase());
         }
 
         return run(query, params);
@@ -57,12 +54,20 @@ public class TrainingDaoJpa implements TrainingDao {
         Map<String, Object> params = new HashMap<>();
         params.put("username", trainerUsername);
         addDateFilters(query, params, fromDate, toDate);
-        if (traineeName != null && !traineeName.isBlank()) {
-            query.append(" AND teu.firstName = :traineeName");
-            params.put("traineeName", traineeName);
-        }
+        addNameFilter(query, params, "teu", traineeName);
 
         return run(query, params);
+    }
+
+    /** Matches the first name or the full name ("Jane" or "Jane Doe"), ignoring case. */
+    private void addNameFilter(StringBuilder query, Map<String, Object> params, String userAlias,
+            String name) {
+        if (name != null && !name.isBlank()) {
+            query.append(" AND (LOWER(").append(userAlias).append(".firstName) = :name")
+                    .append(" OR LOWER(CONCAT(").append(userAlias).append(".firstName, ' ', ")
+                    .append(userAlias).append(".lastName)) = :name)");
+            params.put("name", name.trim().toLowerCase());
+        }
     }
 
     private void addDateFilters(StringBuilder query, Map<String, Object> params,

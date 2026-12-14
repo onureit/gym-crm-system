@@ -30,7 +30,9 @@ public class TrainerDaoJpa implements TrainerDao {
 
     @Override
     public Optional<Trainer> findByUsername(String username) {
-        String query = "SELECT t FROM Trainer t JOIN FETCH t.user u WHERE u.username = :username";
+        String query = "SELECT t FROM Trainer t JOIN FETCH t.user u "
+                + "LEFT JOIN FETCH t.trainees te LEFT JOIN FETCH te.user "
+                + "WHERE u.username = :username";
 
         return entityManager.createQuery(query, Trainer.class)
                 .setParameter("username", username)
@@ -39,14 +41,27 @@ public class TrainerDaoJpa implements TrainerDao {
     }
 
     @Override
-    public List<Trainer> findNotAssignedToTrainee(String traineeUsername) {
-        String query = "SELECT t FROM Trainer t JOIN FETCH t.user "
-                + "WHERE t.id NOT IN ("
-                + "SELECT tr.id FROM Trainee te JOIN te.trainers tr JOIN te.user u "
-                + "WHERE u.username = :username)";
+    public List<Trainer> findActiveNotAssignedToTrainee(String traineeUsername) {
+        String query = "SELECT t FROM Trainer t JOIN FETCH t.user u JOIN FETCH t.specialization "
+                + "WHERE u.active = true AND t.id NOT IN ("
+                + "SELECT tr.id FROM Trainee te JOIN te.trainers tr JOIN te.user teu "
+                + "WHERE teu.username = :username) "
+                + "ORDER BY u.username";
 
         return entityManager.createQuery(query, Trainer.class)
                 .setParameter("username", traineeUsername)
                 .getResultList();
+    }
+
+    @Override
+    public boolean existsByFullName(String firstName, String lastName) {
+        String query = "SELECT COUNT(t) FROM Trainer t "
+                + "WHERE LOWER(t.user.firstName) = LOWER(:firstName) "
+                + "AND LOWER(t.user.lastName) = LOWER(:lastName)";
+
+        return entityManager.createQuery(query, Long.class)
+                .setParameter("firstName", firstName)
+                .setParameter("lastName", lastName)
+                .getSingleResult() > 0;
     }
 }

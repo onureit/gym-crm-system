@@ -26,8 +26,9 @@ public class UserTest {
     public void traineeUpdateProfileKeepsIdentityAndCredentials() {
         Trainee trainee = new Trainee(5L, "Alex", "Smith", "Alex.Smith", "Abcdef1234", true, null, "Old");
 
-        trainee.updateProfile("Alicia", "Brown", LocalDate.of(2001, 2, 3), "New");
+        trainee.updateProfile("Alicia", "Brown", LocalDate.of(2001, 2, 3), "New", false);
 
+        assertFalse(trainee.isActive());
         assertEquals("Alicia", trainee.getFirstName());
         assertEquals("Brown", trainee.getLastName());
         assertEquals(LocalDate.of(2001, 2, 3), trainee.getDateOfBirth());
@@ -38,22 +39,23 @@ public class UserTest {
     }
 
     @Test
-    public void trainerUpdateProfileChangesSpecialization() {
+    public void trainerUpdateProfileKeepsSpecialization() {
         Trainer trainer = new Trainer("Alex", "Smith", true, TestTypes.YOGA);
 
-        trainer.updateProfile("Alex", "Brown", TestTypes.AEROBICA);
+        trainer.updateProfile("Alex", "Brown", false);
 
         assertEquals("Brown", trainer.getLastName());
-        assertEquals(TestTypes.AEROBICA, trainer.getSpecialization());
+        assertFalse(trainer.isActive());
+        assertEquals(TestTypes.YOGA, trainer.getSpecialization());
     }
 
     @Test
-    public void toggleActiveFlipsTheFlagEveryTime() {
+    public void setActiveStoresTheGivenState() {
         Trainee trainee = draft();
 
-        trainee.toggleActive();
+        trainee.getUser().setActive(false);
         assertFalse(trainee.isActive());
-        trainee.toggleActive();
+        trainee.getUser().setActive(true);
         assertTrue(trainee.isActive());
     }
 

@@ -1,11 +1,9 @@
 package kz.olzhas.service;
 
-import kz.olzhas.TestTypes;
-import kz.olzhas.dao.TraineeDao;
-import kz.olzhas.dao.TrainerDao;
+import kz.olzhas.TestData;
+import kz.olzhas.dao.UserDao;
 import kz.olzhas.exceptions.AuthenticationException;
-import kz.olzhas.model.Trainee;
-import kz.olzhas.model.Trainer;
+import kz.olzhas.model.User;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -15,77 +13,53 @@ import org.mockito.junit.MockitoJUnitRunner;
 
 import java.util.Optional;
 
-import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.StrictStubs.class)
 public class AuthenticationServiceTest {
-    @Mock private TraineeDao traineeDao;
-    @Mock private TrainerDao trainerDao;
+    @Mock private UserDao userDao;
     private AuthenticationService service;
+    private User user;
 
     @Before
     public void setUp() {
-        service = new AuthenticationService(traineeDao, trainerDao);
+        service = new AuthenticationService(userDao);
+        user = TestData.trainee("John", "Smith").getUser();
     }
 
     @Test
-    public void matchTraineeChecksThePassword() {
-        when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainee()));
+    public void authenticateReturnsTheUserWhenThePasswordMatches() {
+        when(userDao.findByUsername("John.Smith")).thenReturn(Optional.of(user));
 
-        assertTrue(service.matchTrainee("John.Smith", "secret12345"));
-        assertFalse(service.matchTrainee("John.Smith", "wrong"));
+        assertSame(user, service.authenticate("John.Smith", TestData.PASSWORD));
     }
 
     @Test
-    public void matchTraineeIsFalseForUnknownUser() {
-        when(traineeDao.findByUsername("Nobody")).thenReturn(Optional.empty());
+    public void authenticateRejectsAWrongPassword() {
+        when(userDao.findByUsername("John.Smith")).thenReturn(Optional.of(user));
 
-        assertFalse(service.matchTrainee("Nobody", "secret12345"));
+        AuthenticationException e = assertThrows(AuthenticationException.class,
+                () -> service.authenticate("John.Smith", "wrong"));
+        assertEquals("Invalid username or password.", e.getMessage());
     }
 
     @Test
-    public void matchTrainerChecksThePassword() {
-        when(trainerDao.findByUsername("Jane.Doe")).thenReturn(Optional.of(trainer()));
+    public void authenticateRejectsAnUnknownUserWithTheSameMessage() {
+        when(userDao.findByUsername("Nobody")).thenReturn(Optional.empty());
 
-        assertTrue(service.matchTrainer("Jane.Doe", "secret12345"));
-        assertFalse(service.matchTrainer("Jane.Doe", "wrong"));
+        AuthenticationException e = assertThrows(AuthenticationException.class,
+                () -> service.authenticate("Nobody", TestData.PASSWORD));
+        assertEquals("Invalid username or password.", e.getMessage());
     }
 
     @Test
-    public void authenticateTraineeReturnsTheProfile() {
-        Trainee trainee = trainee();
-        when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainee));
-
-        assertSame(trainee, service.authenticateTrainee("John.Smith", "secret12345"));
-    }
-
-    @Test
-    public void authenticateTraineeFailsOnWrongPasswordOrUnknownUser() {
-        when(traineeDao.findByUsername("John.Smith")).thenReturn(Optional.of(trainee()));
-        when(traineeDao.findByUsername("Nobody")).thenReturn(Optional.empty());
-
-        assertThrows(AuthenticationException.class,
-                () -> service.authenticateTrainee("John.Smith", "wrong"));
-        assertThrows(AuthenticationException.class,
-                () -> service.authenticateTrainee("Nobody", "secret12345"));
-    }
-
-    @Test
-    public void authenticateTrainerFailsOnWrongPassword() {
-        Trainer trainer = trainer();
-        when(trainerDao.findByUsername("Jane.Doe")).thenReturn(Optional.of(trainer));
-
-        assertSame(trainer, service.authenticateTrainer("Jane.Doe", "secret12345"));
-        assertThrows(AuthenticationException.class,
-                () -> service.authenticateTrainer("Jane.Doe", "wrong"));
-    }
-
-    private Trainee trainee() {
-        return new Trainee(1L, "John", "Smith", "John.Smith", "secret12345", true, null, null);
-    }
-
-    private Trainer trainer() {
-        return new Trainer(2L, "Jane", "Doe", "Jane.Doe", "secret12345", true, TestTypes.YOGA);
+    public void authenticateRejectsMissingCredentialsWithoutQuerying() {
+        assertThrows(AuthenticationException.class, () -> service.authenticate(null, "x"));
+        assertThrows(AuthenticationException.class, () -> service.authenticate("John.Smith", null));
+        verifyNoInteractions(userDao);
     }
 }
