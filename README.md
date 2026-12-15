@@ -33,8 +33,11 @@ Epam_lab/
    DB_USER=your_user
    DB_PASSWORD=your_password
    JWT_SECRET=a_random_string_of_at_least_32_characters
+   MONGO_USER=your_mongo_user
+   MONGO_PASSWORD=your_mongo_password
    ```
-   and start Kafka on `localhost:9092`, e.g. `docker compose up -d kafka`.
+   and start Kafka on `localhost:9092`, e.g. `docker compose up -d kafka` (the workload service also needs
+   `docker compose up -d mongo`).
 3. Start the API (port 8080, or set `SERVER_PORT`), either from VS Code (launch config
    "GymCrmApplication (local)") or with:
    ```
@@ -45,7 +48,7 @@ Epam_lab/
 ## Run with Docker
 
 The containers defined in [compose.yml](compose.yml) run on the private network `gym-net`:
-PostgreSQL (`db`), Kafka (`kafka`), Eureka (`eureka`), the Trainer Workload service (`workload`) and Gym CRM (`app`). The app reaches the database by its service name
+PostgreSQL (`db`), MongoDB (`mongo`), Kafka (`kafka`), Eureka (`eureka`), the Trainer Workload service (`workload`) and Gym CRM (`app`). The app reaches the database by its service name
 (`jdbc:postgresql://db:5432/gym_crm`) and runs with the `docker` Spring profile.
 Credentials are not in the Dockerfile or the image; Compose passes them to both containers at startup from `.env`.
 
@@ -53,17 +56,17 @@ Credentials are not in the Dockerfile or the image; Compose passes them to both 
 |------|---------|
 | [Dockerfile](Dockerfile) | Multi-stage build: Maven packages the jar, `eclipse-temurin:21-jre-alpine` runs it as a non-root user. Has a `HEALTHCHECK` on `/actuator/health`. |
 | [.dockerignore](.dockerignore) | Keeps `.env`, `target/`, `.git`, IDE files and docs out of the build context. |
-| [compose.yml](compose.yml) | `db` (PostgreSQL 16, volume `gym-db-data`), `kafka` (Apache Kafka 3.8 in KRaft mode, single node, port 9092 for the host, `kafka:9092` inside the network), `eureka` (port 8761), `workload` (ports 8081-8083, can be scaled) and `app` (port 8080). Every Spring Boot service has a health check on `/actuator/health`; `workload` and `app` start only after `eureka` and `kafka` are healthy, `app` also waits for `db`. |
+| [compose.yml](compose.yml) | `db` (PostgreSQL 16, volume `gym-db-data`), `mongo` (MongoDB 7, volume `gym-mongo-data`, port 27017, root user from `MONGO_USER` / `MONGO_PASSWORD`), `kafka` (Apache Kafka 3.8 in KRaft mode, single node, port 9092 for the host, `kafka:9092` inside the network), `eureka` (port 8761), `workload` (ports 8081-8083, can be scaled) and `app` (port 8080). Every Spring Boot service has a health check on `/actuator/health`; `workload` and `app` start only after `eureka` and `kafka` are healthy, `workload` also waits for `mongo` and `app` for `db`. |
 | `../eureka-server/Dockerfile` | Image `gym-eureka` with the Eureka Discovery Server ([eureka-server](https://github.com/onureit/eureka-server) repository). |
 | `../trainer-workload-service/Dockerfile` | Image `gym-trainer-workload` with the Trainer Workload service ([trainer-workload-service](https://github.com/onureit/trainer-workload-service) repository). |
 | [application-docker.yml](src/main/resources/application-docker.yml) | Container profile: DB connection from `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`; Kafka at `kafka:9092`; logs to standard output only. |
-| [.env.example](.env.example) | Template for `.env` (`DB_USER`, `DB_PASSWORD`, `JWT_SECRET`). |
+| [.env.example](.env.example) | Template for `.env` (`DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `MONGO_USER`, `MONGO_PASSWORD`). |
 
 **Build and start**
 ```
 cp .env.example .env              # once; then set your own password in .env
 docker compose build              # build gym-crm, gym-trainer-workload and gym-eureka images
-docker compose up -d              # db, kafka and eureka first, then workload and app once they are healthy
+docker compose up -d              # db, mongo, kafka and eureka first, then workload and app once they are healthy
 docker compose up -d --scale workload=2   # optional: a second workload instance in the consumer group
 ```
 Without Compose the image can also be built with `docker build -t gym-crm .`.
@@ -104,12 +107,14 @@ still returns the stored trainee.
 ## Trainer Workload microservice
 
 Source in the [trainer-workload-service](https://github.com/onureit/trainer-workload-service) repository, Swagger at http://localhost:8081/swagger-ui/index.html.
-Data is kept in memory: trainer → years → months → total training minutes.
+Data is kept in MongoDB, one document per trainer: username, first and last name, status, years → months →
+total training minutes. Details (schema, indexes, validation, logging) are in that repository's README.
 
 | Method | Path | Who | Result |
 |--------|------|-----|--------|
 | GET | `/api/v1/workloads/{username}` | the trainer or a service | 200 + years and months, 404 if nothing recorded |
 | GET | `/api/v1/workloads/{username}/years/{year}/months/{month}` | the trainer or a service | 200 + minutes of that month |
+| GET | `/api/v1/workloads?firstName=&lastName=` | a service | 200 + workloads of the trainers with that name |
 
 - **Messaging:** Gym CRM no longer calls the service over REST. After a training is added (`ADD`) and, because
   trainings are deleted only together with their trainee, for every training of a deleted trainee (`DELETE`), it
