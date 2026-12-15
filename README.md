@@ -174,11 +174,44 @@ In every environment Hibernate only validates the mapping (`ddl-auto: validate`)
 
 ## Test
 
+Three layers, all runnable from the command line:
+
+| Layer | What runs | Where | Command |
+|-------|-----------|-------|---------|
+| Unit | Services, DAOs, security, filters, mappers (JUnit, Mockito) | `src/test/java/kz/olzhas/**` | `mvn verify` |
+| Component (Cucumber) | Gym CRM as a whole over real HTTP: H2 database, embedded Kafka broker standing in for the workload service | [features/component](src/test/resources/features/component), glue in `kz.olzhas.component` | `mvn verify` (or only them: `mvn test -Dtest=ComponentTest`) |
+| Integration (Cucumber) | Gym CRM + Kafka + trainer workload service + MongoDB + Eureka from [compose.yml](compose.yml), as black boxes over HTTP | [features/integration](src/test/resources/features/integration), glue in `kz.olzhas.integration` | `mvn verify -Pintegration` |
+
+`mvn verify` fails if line coverage drops below 80% (report: `target/site/jacoco/index.html`).
+Cucumber reports: `target/cucumber/component.html` and `target/cucumber/integration.html`.
+
+**Selecting tests.** Every feature file is tagged with its resource and every scenario with its endpoint and kind,
+so any set can be run with a tag expression:
+
 ```
-mvn verify
+mvn test -Dtest=ComponentTest -Dcucumber.filter.tags="@add-training"                 # one endpoint
+mvn test -Dtest=ComponentTest -Dcucumber.filter.tags="@trainings"                    # one resource
+mvn test -Dtest=ComponentTest -Dcucumber.filter.tags="@security or @negative"        # all security and negative scenarios
+mvn test -Dtest=ComponentTest                                                        # all component scenarios
+mvn verify -Pintegration -Dcucumber.filter.tags="@workload-sync"                     # one integration feature
 ```
-Runs the unit and integration tests and fails if line coverage drops below 80%.
-The coverage report is written to `target/site/jacoco/index.html`.
+
+| Tag | Scenarios |
+|-----|-----------|
+| `@auth`: `@login`, `@logout`, `@change-password` | `POST /auth/login`, `POST /auth/logout`, `PUT /auth/password` |
+| `@trainees`: `@register-trainee`, `@get-trainee`, `@update-trainee`, `@trainee-status`, `@delete-trainee`, `@assign-trainers`, `@unassigned-trainers` | trainee endpoints |
+| `@trainers`: `@register-trainer`, `@get-trainer`, `@update-trainer`, `@trainer-status` | trainer endpoints |
+| `@trainings`: `@add-training`, `@get-trainee-trainings`, `@get-trainer-trainings`, `@workload-event` | trainings and the Kafka events they publish |
+| `@training-types`: `@get-training-types` | `GET /training-types` |
+| `@positive`, `@negative`, `@edge`, `@security` | kind of scenario, across all features |
+| `@integration`: `@workload-sync`, `@cross-service-security`, `@discovery` | cross-service scenarios |
+
+**Integration run.** `mvn verify -Pintegration` builds and starts the whole environment with
+`docker compose up -d --build --wait` (needs Docker and a `.env`, see [Run with Docker](#run-with-docker)), then runs
+only the integration scenarios; the environment keeps running afterwards (`docker compose down` stops it). Against an
+environment that is already running: `-Dintegration.compose.skip=true`, and `-Dgym.url`, `-Dworkload.url`,
+`-Deureka.url` for other addresses. The workload service's host port is read from Docker Compose because it is
+published on a port range.
 
 ## Security
 
