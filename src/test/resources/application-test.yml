@@ -12,3 +12,7 @@ gym:
   security:
     jwt:
       secret: test-only-secret-key-with-at-least-32-bytes
+
+eureka:
+  client:
+    enabled: false

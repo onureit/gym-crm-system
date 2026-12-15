@@ -1,6 +1,7 @@
 package kz.olzhas.web.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
@@ -22,6 +23,8 @@ import javax.crypto.SecretKey;
 
 @Service
 public class JwtService {
+    public static final String SERVICE_SUBJECT = "gym-crm";
+    private static final Duration SERVICE_TOKEN_EXPIRATION = Duration.ofMinutes(5);
     private static final Logger LOGGER = LoggerFactory.getLogger(JwtService.class);
 
     private final SecretKey key;
@@ -42,15 +45,22 @@ public class JwtService {
     }
 
     public String generateToken(String username) {
+        return builder(username, expiration).compact();
+    }
+
+    public String generateServiceToken() {
+        return builder(SERVICE_SUBJECT, SERVICE_TOKEN_EXPIRATION).claim("role", "SERVICE").compact();
+    }
+
+    private JwtBuilder builder(String subject, Duration validity) {
         Instant now = clock.instant();
 
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
-                .subject(username)
+                .subject(subject)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plus(expiration)))
-                .signWith(key)
-                .compact();
+                .expiration(Date.from(now.plus(validity)))
+                .signWith(key);
     }
 
     public Duration getExpiration() {

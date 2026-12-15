@@ -10,12 +10,15 @@ import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
+import kz.olzhas.workload.ActionType;
+import kz.olzhas.workload.TrainerWorkloadRequest;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -36,13 +39,14 @@ public class TrainingServiceTest {
     @Mock private TraineeService traineeService;
     @Mock private TrainerService trainerService;
     @Mock private GymMetrics metrics;
+    @Mock private ApplicationEventPublisher events;
     private TrainingService service;
     private Trainee trainee;
     private Trainer trainer;
 
     @Before
     public void setUp() {
-        service = new TrainingService(trainingDao, traineeService, trainerService, metrics);
+        service = new TrainingService(trainingDao, traineeService, trainerService, metrics, events);
         trainee = TestData.trainee("John", "Smith");
         trainer = TestData.trainer("Jane", "Doe", TestTypes.LIFTING);
     }
@@ -61,6 +65,7 @@ public class TrainingServiceTest {
         assertEquals(DATE, created.getTrainingDate());
         assertEquals(Integer.valueOf(90), created.getTrainingDuration());
         verify(metrics).trainingCreated("LIFTING");
+        verify(events).publishEvent(TrainerWorkloadRequest.of(created, ActionType.ADD));
     }
 
     @Test

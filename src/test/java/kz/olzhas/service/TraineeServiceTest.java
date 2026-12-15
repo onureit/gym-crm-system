@@ -4,19 +4,24 @@ import kz.olzhas.TestData;
 import kz.olzhas.TestTypes;
 import kz.olzhas.dao.TraineeDao;
 import kz.olzhas.dao.TrainerDao;
+import kz.olzhas.dao.TrainingDao;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.exceptions.ValidationException;
 import kz.olzhas.metrics.GymMetrics;
 import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
+import kz.olzhas.model.Training;
 import kz.olzhas.util.UserRegistry;
+import kz.olzhas.workload.ActionType;
+import kz.olzhas.workload.TrainerWorkloadRequest;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -38,15 +43,18 @@ public class TraineeServiceTest {
 
     @Mock private TraineeDao traineeDao;
     @Mock private TrainerDao trainerDao;
+    @Mock private TrainingDao trainingDao;
     @Mock private UserService userService;
     @Mock private UserRegistry userRegistry;
     @Mock private GymMetrics metrics;
+    @Mock private ApplicationEventPublisher events;
     private TraineeService service;
     private Trainee trainee;
 
     @Before
     public void setUp() {
-        service = new TraineeService(traineeDao, trainerDao, userService, userRegistry, metrics);
+        service = new TraineeService(traineeDao, trainerDao, trainingDao, userService, userRegistry,
+                metrics, events);
         trainee = TestData.trainee("John", "Smith");
     }
 
@@ -133,12 +141,16 @@ public class TraineeServiceTest {
     }
 
     @Test
-    public void deleteRemovesTheTrainee() {
+    public void deleteRemovesTheTraineeAndCancelsTheirTrainingsInTheWorkloadService() {
         found();
+        Trainer trainer = TestData.trainer("Jane", "Doe", TestTypes.YOGA);
+        Training training = TestData.training(trainee, trainer, "Yoga day");
+        when(trainingDao.findTraineeTrainings(USERNAME, null, null, null, null)).thenReturn(List.of(training));
 
         service.delete(USERNAME);
 
         verify(traineeDao).delete(trainee);
+        verify(events).publishEvent(TrainerWorkloadRequest.of(training, ActionType.DELETE));
     }
 
     @Test

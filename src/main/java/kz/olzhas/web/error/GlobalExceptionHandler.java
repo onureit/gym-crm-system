@@ -116,11 +116,19 @@ public class GlobalExceptionHandler {
         return respond(HttpStatus.CONFLICT, e.getMessage(), request);
     }
 
+    @ExceptionHandler({NullPointerException.class, IllegalArgumentException.class})
+    public ResponseEntity<ErrorResponse> handleBadInput(RuntimeException e, HttpServletRequest request) {
+        LOGGER.error("Request {} {} could not be processed", request.getMethod(), request.getRequestURI(), e);
+
+        return respond(HttpStatus.BAD_REQUEST, "The request could not be processed; check the input.", request);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception e, HttpServletRequest request) {
         LOGGER.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), e);
 
-        return respond(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.", request);
+        return respond(HttpStatus.SERVICE_UNAVAILABLE,
+                "The service could not complete the request; try again later.", request);
     }
 
     private static ResponseEntity<ErrorResponse> respond(HttpStatus status, String message,

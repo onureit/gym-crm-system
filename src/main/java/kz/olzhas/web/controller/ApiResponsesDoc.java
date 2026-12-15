@@ -15,13 +15,13 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @ApiResponse(responseCode = "400", description = "Request failed validation",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-@ApiResponse(responseCode = "401", description = "Missing or wrong username/password",
+@ApiResponse(responseCode = "401", description = "Missing, invalid or revoked Bearer token",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "403", description = "User is deactivated or accesses another user's data",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 @ApiResponse(responseCode = "404", description = "Resource does not exist",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-@ApiResponse(responseCode = "500", description = "Unexpected server error",
+@ApiResponse(responseCode = "503", description = "The request could not be completed; try again later",
         content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 public @interface ApiResponsesDoc {
 }

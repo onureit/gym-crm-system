@@ -40,6 +40,8 @@ public class GlobalExceptionHandlerTest {
                 case "forbidden" -> throw new ForbiddenException("Not yours.");
                 case "not-found" -> throw new ResourceNotFoundException("Trainee X does not exist.");
                 case "conflict" -> throw new ConflictException("Already active.");
+                case "null" -> throw new NullPointerException("field x");
+                case "argument" -> throw new IllegalArgumentException("bad id");
                 default -> throw new IllegalStateException("database password=secret leaked");
             }
         }
@@ -78,8 +80,14 @@ public class GlobalExceptionHandlerTest {
     }
 
     @Test
-    public void unexpectedErrorsHideTheirDetails() throws Exception {
-        expect("boom", 500, "An unexpected error occurred.");
+    public void unexpectedErrorsHideTheirDetailsAndAreNotInternalServerErrors() throws Exception {
+        expect("boom", 503, "The service could not complete the request; try again later.");
+    }
+
+    @Test
+    public void nullPointerAndIllegalArgumentAreBadRequests() throws Exception {
+        expect("null", 400, "The request could not be processed; check the input.");
+        expect("argument", 400, "The request could not be processed; check the input.");
     }
 
     @Test

@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import kz.olzhas.dao.UserDao;
 import kz.olzhas.web.filter.TransactionIdFilter;
+import kz.olzhas.workload.ActionType;
+import kz.olzhas.workload.TrainerWorkloadRequest;
+import kz.olzhas.workload.WorkloadClient;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -12,6 +15,7 @@ import org.junit.runner.RunWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.junit4.SpringRunner;
@@ -20,11 +24,13 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.LocalDate;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.verify;
 
 @RunWith(SpringRunner.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -37,6 +43,8 @@ public class ApiIntegrationTest {
 
     @Autowired
     private UserDao userDao;
+    @MockBean
+    private WorkloadClient workloadClient;
     @LocalServerPort
     private int port;
     private String baseUrl;
@@ -97,7 +105,14 @@ public class ApiIntegrationTest {
         assertEquals("YOGA", trainings.get(0).get("trainingType").asText());
         assertEquals(45, trainings.get(0).get("trainingDuration").asInt());
 
+        TrainerWorkloadRequest added = new TrainerWorkloadRequest(trainer.username,
+                trainer.username.substring(0, trainer.username.indexOf(".")), "Ray", true,
+                LocalDate.of(2026, 12, 10), 45, ActionType.ADD);
+        verify(workloadClient).send(added);
+
         assertEquals(200, call("DELETE", "/api/v1/trainees/" + trainee.username, null, trainee).statusCode());
+        verify(workloadClient).send(new TrainerWorkloadRequest(added.trainerUsername(), added.trainerFirstName(),
+                "Ray", true, added.trainingDate(), 45, ActionType.DELETE));
         assertEquals(0, json(call("GET", "/api/v1/trainers/" + trainer.username + "/trainings", null, trainer)).size());
     }
 
