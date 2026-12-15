@@ -23,8 +23,6 @@ import javax.crypto.SecretKey;
 
 @Service
 public class JwtService {
-    public static final String SERVICE_SUBJECT = "gym-crm";
-    private static final Duration SERVICE_TOKEN_EXPIRATION = Duration.ofMinutes(5);
     private static final Logger LOGGER = LoggerFactory.getLogger(JwtService.class);
 
     private final SecretKey key;
@@ -46,10 +44,6 @@ public class JwtService {
 
     public String generateToken(String username) {
         return builder(username, expiration).compact();
-    }
-
-    public String generateServiceToken() {
-        return builder(SERVICE_SUBJECT, SERVICE_TOKEN_EXPIRATION).claim("role", "SERVICE").compact();
     }
 
     private JwtBuilder builder(String subject, Duration validity) {

@@ -5,6 +5,8 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 10
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
   sql:
     init:
       mode: always

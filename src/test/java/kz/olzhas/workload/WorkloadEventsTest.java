@@ -21,20 +21,20 @@ public class WorkloadEventsTest {
         Training training = new Training(1L, TestData.trainee("John", "Smith"), trainer, "Yoga day",
                 TestTypes.YOGA, LocalDate.of(2026, 12, 20), 45);
 
-        TrainerWorkloadRequest request = TrainerWorkloadRequest.of(training, ActionType.DELETE);
+        TrainerWorkloadMessage message = TrainerWorkloadMessage.of(training, ActionType.DELETE);
 
-        assertEquals(new TrainerWorkloadRequest("Jane.Doe", "Jane", "Doe", true,
-                LocalDate.of(2026, 12, 20), 45, ActionType.DELETE), request);
+        assertEquals(new TrainerWorkloadMessage("Jane.Doe", "Jane", "Doe", true,
+                LocalDate.of(2026, 12, 20), 45, ActionType.DELETE), message);
     }
 
     @Test
-    public void listenerForwardsEventsToTheClient() {
-        WorkloadClient client = mock(WorkloadClient.class);
-        TrainerWorkloadRequest request = new TrainerWorkloadRequest("Jane.Doe", "Jane", "Doe", true,
+    public void listenerForwardsEventsToTheProducer() {
+        WorkloadMessageProducer producer = mock(WorkloadMessageProducer.class);
+        TrainerWorkloadMessage message = new TrainerWorkloadMessage("Jane.Doe", "Jane", "Doe", true,
                 LocalDate.of(2026, 12, 20), 45, ActionType.ADD);
 
-        new WorkloadEventListener(client).onWorkloadChange(request);
+        new WorkloadEventListener(producer).onWorkloadChange(message);
 
-        verify(client).send(request);
+        verify(producer).send(message);
     }
 }

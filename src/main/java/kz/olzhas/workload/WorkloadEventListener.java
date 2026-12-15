@@ -5,14 +5,14 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 public class WorkloadEventListener {
-    private final WorkloadClient workloadClient;
+    private final WorkloadMessageProducer producer;
 
-    public WorkloadEventListener(WorkloadClient workloadClient) {
-        this.workloadClient = workloadClient;
+    public WorkloadEventListener(WorkloadMessageProducer producer) {
+        this.producer = producer;
     }
 
     @TransactionalEventListener
-    public void onWorkloadChange(TrainerWorkloadRequest request) {
-        workloadClient.send(request);
+    public void onWorkloadChange(TrainerWorkloadMessage message) {
+        producer.send(message);
     }
 }

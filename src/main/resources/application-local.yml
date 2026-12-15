@@ -7,6 +7,8 @@ spring:
     password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 5
+  kafka:
+    bootstrap-servers: localhost:9092
 
 info:
   application:

@@ -8,7 +8,7 @@ import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
 import kz.olzhas.util.Validator;
 import kz.olzhas.workload.ActionType;
-import kz.olzhas.workload.TrainerWorkloadRequest;
+import kz.olzhas.workload.TrainerWorkloadMessage;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,7 +59,7 @@ public class TrainingService {
                 null, trainee, trainer, name, trainer.getSpecialization(), date, minutes);
         Training created = trainingDao.create(training);
         metrics.trainingCreated(trainer.getSpecialization().getName());
-        events.publishEvent(TrainerWorkloadRequest.of(created, ActionType.ADD));
+        events.publishEvent(TrainerWorkloadMessage.of(created, ActionType.ADD));
         LOGGER.info("Created training '{}' for trainee {} with trainer {}",
                 name, traineeUsername, trainerUsername);
 

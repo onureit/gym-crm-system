@@ -6,8 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import kz.olzhas.dao.UserDao;
 import kz.olzhas.web.filter.TransactionIdFilter;
 import kz.olzhas.workload.ActionType;
-import kz.olzhas.workload.TrainerWorkloadRequest;
-import kz.olzhas.workload.WorkloadClient;
+import kz.olzhas.workload.TrainerWorkloadMessage;
+import kz.olzhas.workload.WorkloadMessageProducer;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -44,7 +44,7 @@ public class ApiIntegrationTest {
     @Autowired
     private UserDao userDao;
     @MockBean
-    private WorkloadClient workloadClient;
+    private WorkloadMessageProducer workloadProducer;
     @LocalServerPort
     private int port;
     private String baseUrl;
@@ -105,13 +105,13 @@ public class ApiIntegrationTest {
         assertEquals("YOGA", trainings.get(0).get("trainingType").asText());
         assertEquals(45, trainings.get(0).get("trainingDuration").asInt());
 
-        TrainerWorkloadRequest added = new TrainerWorkloadRequest(trainer.username,
+        TrainerWorkloadMessage added = new TrainerWorkloadMessage(trainer.username,
                 trainer.username.substring(0, trainer.username.indexOf(".")), "Ray", true,
                 LocalDate.of(2026, 12, 10), 45, ActionType.ADD);
-        verify(workloadClient).send(added);
+        verify(workloadProducer).send(added);
 
         assertEquals(200, call("DELETE", "/api/v1/trainees/" + trainee.username, null, trainee).statusCode());
-        verify(workloadClient).send(new TrainerWorkloadRequest(added.trainerUsername(), added.trainerFirstName(),
+        verify(workloadProducer).send(new TrainerWorkloadMessage(added.trainerUsername(), added.trainerFirstName(),
                 "Ray", true, added.trainingDate(), 45, ActionType.DELETE));
         assertEquals(0, json(call("GET", "/api/v1/trainers/" + trainer.username + "/trainings", null, trainer)).size());
     }
