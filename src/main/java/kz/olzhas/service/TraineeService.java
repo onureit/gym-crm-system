@@ -2,6 +2,7 @@ package kz.olzhas.service;
 
 import kz.olzhas.dao.TraineeDao;
 import kz.olzhas.dao.TrainerDao;
+import kz.olzhas.dao.TrainingDao;
 import kz.olzhas.exceptions.ConflictException;
 import kz.olzhas.exceptions.ResourceNotFoundException;
 import kz.olzhas.metrics.GymMetrics;
@@ -9,9 +10,12 @@ import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.util.UserRegistry;
 import kz.olzhas.util.Validator;
+import kz.olzhas.workload.ActionType;
+import kz.olzhas.workload.TrainerWorkloadRequest;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,17 +32,22 @@ public class TraineeService {
 
     private final TraineeDao traineeDao;
     private final TrainerDao trainerDao;
+    private final TrainingDao trainingDao;
     private final UserService userService;
     private final UserRegistry userRegistry;
     private final GymMetrics metrics;
+    private final ApplicationEventPublisher events;
 
-    public TraineeService(TraineeDao traineeDao, TrainerDao trainerDao, UserService userService,
-            UserRegistry userRegistry, GymMetrics metrics) {
+    public TraineeService(TraineeDao traineeDao, TrainerDao trainerDao, TrainingDao trainingDao,
+            UserService userService, UserRegistry userRegistry, GymMetrics metrics,
+            ApplicationEventPublisher events) {
         this.traineeDao = traineeDao;
         this.trainerDao = trainerDao;
+        this.trainingDao = trainingDao;
         this.userService = userService;
         this.userRegistry = userRegistry;
         this.metrics = metrics;
+        this.events = events;
     }
 
     public Registration<Trainee> create(String firstName, String lastName, LocalDate dateOfBirth,
@@ -92,8 +101,14 @@ public class TraineeService {
     }
 
     public void delete(String username) {
-        traineeDao.delete(getByUsername(username));
-        LOGGER.info("Deleted trainee {} together with their trainings", username);
+        Trainee trainee = getByUsername(username);
+        List<TrainerWorkloadRequest> cancelled = trainingDao
+                .findTraineeTrainings(username, null, null, null, null).stream()
+                .map(training -> TrainerWorkloadRequest.of(training, ActionType.DELETE))
+                .toList();
+        traineeDao.delete(trainee);
+        cancelled.forEach(events::publishEvent);
+        LOGGER.info("Deleted trainee {} together with {} trainings", username, cancelled.size());
     }
 
     @Transactional(readOnly = true)

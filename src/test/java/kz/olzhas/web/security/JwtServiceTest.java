@@ -1,9 +1,15 @@
 package kz.olzhas.web.security;
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+
 import org.junit.Before;
 import org.junit.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -74,6 +80,21 @@ public class JwtServiceTest {
 
         assertTrue(service.authenticate(revoked).isEmpty());
         assertEquals(Optional.of("John.Smith"), service.authenticate(other));
+    }
+
+    @Test
+    public void serviceTokenIsSignedWithTheServiceRoleAndExpiresQuickly() {
+        Claims claims = Jwts.parser()
+                .verifyWith(Keys.hmacShaKeyFor(PROPERTIES.jwt().secret().getBytes(StandardCharsets.UTF_8)))
+                .clock(() -> Date.from(clock.instant()))
+                .build()
+                .parseSignedClaims(service.generateServiceToken())
+                .getPayload();
+
+        assertEquals(JwtService.SERVICE_SUBJECT, claims.getSubject());
+        assertEquals("SERVICE", claims.get("role", String.class));
+        assertEquals(Duration.ofMinutes(5).toMillis(),
+                claims.getExpiration().getTime() - claims.getIssuedAt().getTime());
     }
 
     @Test

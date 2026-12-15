@@ -7,9 +7,12 @@ import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
 import kz.olzhas.util.Validator;
+import kz.olzhas.workload.ActionType;
+import kz.olzhas.workload.TrainerWorkloadRequest;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,13 +28,15 @@ public class TrainingService {
     private final TraineeService traineeService;
     private final TrainerService trainerService;
     private final GymMetrics metrics;
+    private final ApplicationEventPublisher events;
 
     public TrainingService(TrainingDao trainingDao, TraineeService traineeService,
-            TrainerService trainerService, GymMetrics metrics) {
+            TrainerService trainerService, GymMetrics metrics, ApplicationEventPublisher events) {
         this.trainingDao = trainingDao;
         this.traineeService = traineeService;
         this.trainerService = trainerService;
         this.metrics = metrics;
+        this.events = events;
     }
 
     public Training create(String traineeUsername, String trainerUsername, String trainingName,
@@ -54,6 +59,7 @@ public class TrainingService {
                 null, trainee, trainer, name, trainer.getSpecialization(), date, minutes);
         Training created = trainingDao.create(training);
         metrics.trainingCreated(trainer.getSpecialization().getName());
+        events.publishEvent(TrainerWorkloadRequest.of(created, ActionType.ADD));
         LOGGER.info("Created training '{}' for trainee {} with trainer {}",
                 name, traineeUsername, trainerUsername);
 
