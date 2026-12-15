@@ -1,11 +1,6 @@
 spring:
   application:
     name: gym-crm
-  cloud:
-    circuitbreaker:
-      resilience4j:
-        disable-time-limiter: true
-        disable-thread-pool: true
   profiles:
     default: local
   sql:
@@ -13,6 +8,15 @@ spring:
       mode: always
       schema-locations: classpath:schem.sql
       data-locations: classpath:training-types.sql
+  kafka:
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        spring.json.type.mapping: trainerWorkload:kz.olzhas.workload.TrainerWorkloadMessage
   jpa:
     open-in-view: false
     hibernate:
@@ -55,9 +59,9 @@ gym:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
   workload:
-    service-id: ${WORKLOAD_SERVICE_ID:trainer-workload-service}
-    connect-timeout: ${WORKLOAD_CONNECT_TIMEOUT:2s}
-    read-timeout: ${WORKLOAD_READ_TIMEOUT:3s}
+    topic: ${WORKLOAD_TOPIC:trainer-workload}
+    partitions: 3
+    replicas: 1
 
 eureka:
   client:
@@ -70,15 +74,3 @@ eureka:
     prefer-ip-address: true
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
-
-resilience4j:
-  circuitbreaker:
-    instances:
-      workload:
-        sliding-window-type: COUNT_BASED
-        sliding-window-size: 10
-        minimum-number-of-calls: 5
-        failure-rate-threshold: 50
-        wait-duration-in-open-state: 30s
-        permitted-number-of-calls-in-half-open-state: 2
-        automatic-transition-from-open-to-half-open-enabled: true

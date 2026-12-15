@@ -5,7 +5,7 @@ import kz.olzhas.model.Training;
 
 import java.time.LocalDate;
 
-public record TrainerWorkloadRequest(
+public record TrainerWorkloadMessage(
         String trainerUsername,
         String trainerFirstName,
         String trainerLastName,
@@ -14,10 +14,10 @@ public record TrainerWorkloadRequest(
         int trainingDuration,
         ActionType actionType) {
 
-    public static TrainerWorkloadRequest of(Training training, ActionType actionType) {
+    public static TrainerWorkloadMessage of(Training training, ActionType actionType) {
         Trainer trainer = training.getTrainer();
 
-        return new TrainerWorkloadRequest(trainer.getUsername(), trainer.getFirstName(),
+        return new TrainerWorkloadMessage(trainer.getUsername(), trainer.getFirstName(),
                 trainer.getLastName(), trainer.isActive(), training.getTrainingDate(),
                 training.getTrainingDuration(), actionType);
     }

@@ -35,6 +35,34 @@ public class ProfilesTest {
     }
 
     @Test
+    public void everyEnvironmentDefinesItsOwnKafkaCluster() throws IOException {
+        Set<Object> clusters = new HashSet<>();
+        for (String environment : List.of("local", "dev", "stg", "prod", "docker")) {
+            PropertySource<?> profile = load("application-" + environment + ".yml");
+            Object servers = profile.getProperty("spring.kafka.bootstrap-servers");
+            assertNotNull(environment + " has no Kafka bootstrap servers", servers);
+            clusters.add(servers);
+        }
+
+        assertEquals("each environment must point to a different Kafka cluster", 5, clusters.size());
+        assertTrue(String.valueOf(load("application-docker.yml").getProperty("spring.kafka.bootstrap-servers"))
+                .contains("kafka:9092"));
+    }
+
+    @Test
+    public void stagingAndProductionAuthenticateAndReplicateTheTopic() throws IOException {
+        for (String environment : List.of("stg", "prod")) {
+            PropertySource<?> profile = load("application-" + environment + ".yml");
+            assertEquals("SASL_SSL", profile.getProperty("spring.kafka.security.protocol"));
+            assertTrue(String.valueOf(profile.getProperty("spring.kafka.properties.sasl.jaas.config"))
+                    .contains("${KAFKA_PASSWORD}"));
+            assertEquals(3, profile.getProperty("gym.workload.replicas"));
+        }
+        assertEquals("${KAFKA_BOOTSTRAP_SERVERS}",
+                load("application-prod.yml").getProperty("spring.kafka.bootstrap-servers"));
+    }
+
+    @Test
     public void localIsTheDefaultProfile() throws IOException {
         assertEquals("local", load("application.yml").getProperty("spring.profiles.default"));
     }

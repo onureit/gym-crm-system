@@ -11,7 +11,7 @@ import kz.olzhas.model.Trainee;
 import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
 import kz.olzhas.workload.ActionType;
-import kz.olzhas.workload.TrainerWorkloadRequest;
+import kz.olzhas.workload.TrainerWorkloadMessage;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -65,7 +65,7 @@ public class TrainingServiceTest {
         assertEquals(DATE, created.getTrainingDate());
         assertEquals(Integer.valueOf(90), created.getTrainingDuration());
         verify(metrics).trainingCreated("LIFTING");
-        verify(events).publishEvent(TrainerWorkloadRequest.of(created, ActionType.ADD));
+        verify(events).publishEvent(TrainerWorkloadMessage.of(created, ActionType.ADD));
     }
 
     @Test

@@ -11,7 +11,7 @@ import kz.olzhas.model.Trainer;
 import kz.olzhas.util.UserRegistry;
 import kz.olzhas.util.Validator;
 import kz.olzhas.workload.ActionType;
-import kz.olzhas.workload.TrainerWorkloadRequest;
+import kz.olzhas.workload.TrainerWorkloadMessage;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -102,9 +102,9 @@ public class TraineeService {
 
     public void delete(String username) {
         Trainee trainee = getByUsername(username);
-        List<TrainerWorkloadRequest> cancelled = trainingDao
+        List<TrainerWorkloadMessage> cancelled = trainingDao
                 .findTraineeTrainings(username, null, null, null, null).stream()
-                .map(training -> TrainerWorkloadRequest.of(training, ActionType.DELETE))
+                .map(training -> TrainerWorkloadMessage.of(training, ActionType.DELETE))
                 .toList();
         traineeDao.delete(trainee);
         cancelled.forEach(events::publishEvent);

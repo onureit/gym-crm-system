@@ -14,7 +14,7 @@ import kz.olzhas.model.Trainer;
 import kz.olzhas.model.Training;
 import kz.olzhas.util.UserRegistry;
 import kz.olzhas.workload.ActionType;
-import kz.olzhas.workload.TrainerWorkloadRequest;
+import kz.olzhas.workload.TrainerWorkloadMessage;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -150,7 +150,7 @@ public class TraineeServiceTest {
         service.delete(USERNAME);
 
         verify(traineeDao).delete(trainee);
-        verify(events).publishEvent(TrainerWorkloadRequest.of(training, ActionType.DELETE));
+        verify(events).publishEvent(TrainerWorkloadMessage.of(training, ActionType.DELETE));
     }
 
     @Test
